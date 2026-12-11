@@ -1,6 +1,25 @@
 # Python Operators and Expressions
+### Concepts explained step by step, from the basics to advanced
 
-**Topics:** Types of operators, Arithmetic operators, Expressions, Operator precedence, Associativity, Parentheses, Input from keyboard, Programs using formulas (area, unit conversion, displacement, cuboid, quadratic roots)
+**Topics:** Types of operators, Arithmetic operators, Assignment & augmented assignment, Expressions, Operator precedence, Associativity, Parentheses, Evaluation order, Input from keyboard, Programs using formulas (area, unit conversion, displacement, cuboid, quadratic roots)
+
+---
+
+## Table of Contents
+1. [What is an Operator?](#1-what-is-an-operator)
+2. [Types of Operators in Python](#2-types-of-operators-in-python)
+3. [Arithmetic Operators](#3-arithmetic-operators)
+4. [Assignment & Augmented Assignment](#4-assignment--augmented-assignment)
+5. [Expressions](#5-expressions)
+6. [Precedence of Operators](#6-precedence-of-operators)
+7. [Associativity of Operators](#7-associativity-of-operators)
+8. [Importance of Parentheses `( )`](#8-importance-of-parentheses--)
+9. [Order of Evaluation](#9-order-of-evaluation)
+10. [Input from the Keyboard](#10-input-from-the-keyboard)
+11. [Programs Using Formulas](#11-programs-using-formulas)
+12. [Formula Summary](#12-formula-summary)
+13. [Quick Cheat Sheet](#13-quick-cheat-sheet)
+14. [Practice Questions](#14-practice-questions)
 
 ---
 
@@ -23,6 +42,35 @@ c = a + b
 | Unary   |    1     | `-a`               |
 | Binary  |    2     | `a + b`            |
 | Ternary |    3     | `x if cond else y` |
+
+```python
+a = 7
+print(-a)                              # -7        unary
+print(a + 3)                           # 10        binary
+print("odd" if a % 2 else "even")      # odd       ternary (conditional expression)
+```
+
+### Operators are method calls
+
+Behind the scenes, `a + b` calls `a.__add__(b)`. The `operator` module exposes each operator as a function, and your own classes can define operators (operator overloading).
+
+```python
+import operator
+
+print(operator.add(2, 3))      # 5
+print(operator.mul(4, 5))      # 20
+print((2).__add__(3))          # 5
+
+class Vec:
+    def __init__(self, x, y):
+        self.x, self.y = x, y
+    def __add__(self, other):
+        return Vec(self.x + other.x, self.y + other.y)
+    def __repr__(self):
+        return f"Vec({self.x}, {self.y})"
+
+print(Vec(1, 2) + Vec(3, 4))   # Vec(4, 6)
+```
 
 ---
 
@@ -81,7 +129,20 @@ print(math.sqrt(16))      # 4.0
 print(math.factorial(5))  # 120
 ```
 
-> Relational, logical, bitwise, membership and identity operators are covered in detail separately. This note focuses on **arithmetic operators** and **expressions**.
+> Relational, logical, bitwise, membership and identity operators are covered in detail separately (see `8-python_comparison_operators.md`). This note focuses on **arithmetic operators** and **expressions**.
+
+### Bitwise basics (pointer to file 8)
+
+Bitwise operators work on the binary form of integers. Quick reference (full coverage in `8-python_comparison_operators.md`):
+
+```python
+print(5 & 3)     # 1    AND
+print(5 | 3)     # 7    OR
+print(5 ^ 3)     # 6    XOR
+print(~5)        # -6   NOT  (~x == -x - 1)
+print(5 << 1)    # 10   shift left  (x * 2)
+print(5 >> 1)    # 2    shift right (x // 2)
+```
 
 ---
 
@@ -172,18 +233,200 @@ print(10 // 0)     # ZeroDivisionError
 print(10 % 0)      # ZeroDivisionError
 ```
 
-### 3.6 Operators with strings (bonus)
+### Negatives, floats and `divmod`
+
+Python's `//` always **floors** (rounds toward negative infinity), and `%` always takes the **sign of the right operand (divisor)**. The identity `a == (a // b) * b + (a % b)` always holds.
+
+| Expression  | Result | Why |
+|-------------|:------:|-----|
+| `14 // 4`   | `3`    | floor(3.5) |
+| `-14 // 4`  | `-4`   | floor(-3.5) |
+| `14 // -4`  | `-4`   | floor(-3.5) |
+| `-14 // -4` | `3`    | floor(3.5) |
+| `14 % 4`    | `2`    | |
+| `-14 % 4`   | `2`    | -14 = 4 x (-4) + 2 |
+| `14 % -4`   | `-2`   | 14 = (-4) x (-4) + (-2) |
+| `-14 % -4`  | `-2`   | -14 = (-4) x 3 + (-2) |
+
+```python
+print(-14 // 4, -14 % 4)         # -4 2
+print(14 // -4, 14 % -4)         # -4 -2
+print(divmod(-14, 4))            # (-4, 2)
+
+import math
+print(math.fmod(-14, 4))         # -2.0   (C-style remainder: sign of the dividend)
+print(int(-14 / 4))              # -3     (truncation toward zero, differs from //)
+```
+
+Floats work too:
+
+```python
+print(7.5 % 2)       # 1.5
+print(-7.5 // 2)     # -4.0
+print(7 // 2.0)      # 3.0
+```
+
+`%` is great for wrap-around (clock, cyclic index) and digit tricks:
+
+```python
+print((10 + 5) % 12)        # 3     clock arithmetic
+print(1234 // 10)           # 123   remove last digit
+print(divmod(125, 60))      # (2, 5)   125 minutes -> 2 h 5 min
+```
+
+`**` details:
+
+```python
+print(2 ** 10)               # 1024
+print(0 ** 0)                # 1
+print(-2 ** 2)               # -4    (unary minus is applied AFTER **)
+print((-2) ** 2)             # 4
+print(2 ** 0.5)              # 1.4142135623730951
+print(pow(2, 10, 1000))      # 24    pow(base, exp, mod) = (2**10) % 1000, efficient
+```
+
+### Precision, big numbers and operators on other types
+
+**Integers have no size limit; floats are approximate.**
+
+```python
+print(2 ** 100)              # 1267650600228229401496703205376
+print(0.1 + 0.2)             # 0.30000000000000004
+print(10 / 3)                # 3.3333333333333335
+
+import math
+print(math.isclose(0.1 + 0.2, 0.3))    # True
+```
+
+A negative base with a fractional power gives a **complex** number (no error):
+
+```python
+print((-8) ** (1 / 3))       # (1.0000000000000002+1.7320508075688772j)
+0 ** -1                      # ZeroDivisionError
+```
+
+Booleans take part in arithmetic as `0` / `1`; mixed numeric types are promoted (`bool -> int -> float -> complex`):
+
+```python
+print(True + True)           # 2
+print(3 + 4j + 1)            # (4+4j)
+print(5 // 2, 5 / 2)         # 2 2.5
+```
+
+### 3.6 Operators with strings and lists
+
+The same symbols behave differently depending on the type (**operator overloading**).
 
 ```python
 print("Hello " + "World")    # Hello World  (concatenation)
 print("Hi" * 3)              # HiHiHi       (repetition)
+
+print([1, 2] + [3])          # [1, 2, 3]
+print([0] * 3)               # [0, 0, 0]
+print((1, 2) + (3,))         # (1, 2, 3)
+print("ab" * 0)              # ''  (empty string)
+print("Hi %s" % "Sam")       # Hi Sam   (% is string formatting on a str)
+```
+
+Not allowed:
+
+```python
+"a" + 1          # TypeError: can only concatenate str (not "int") to str
+"5" * "2"        # TypeError: can't multiply sequence by non-int of type 'str'
+"abc" - "a"      # TypeError
+```
+
+Pitfall: repeating a list of lists copies the **reference**, not the inner list:
+
+```python
+m = [[0] * 2] * 2
+m[0][0] = 1
+print(m)                     # [[1, 0], [1, 0]]   both rows changed!
+
+m = [[0] * 2 for _ in range(2)]
+m[0][0] = 1
+print(m)                     # [[1, 0], [0, 0]]   correct
 ```
 
 ---
 
-## 4. Expressions
+## 4. Assignment & Augmented Assignment
 
-### What is an expression?
+`=` stores a value in a variable. **Augmented assignment** combines an operation with assignment.
+
+```python
+x = 10
+x += 5       # x = x + 5   -> 15
+x -= 3       # x = x - 3   -> 12
+x *= 2       # x = x * 2   -> 24
+x /= 4       # x = x / 4   -> 6.0   (becomes float)
+x //= 4      # x = x // 4  -> 1.0
+x %= 1       # x = x % 1   -> 0.0
+x = 3
+x **= 2      # x = x ** 2  -> 9
+```
+
+Chained assignment (right to left) and swapping:
+
+```python
+a = b = c = 5     # c = 5 first, then b = c, then a = b
+a, b = 1, 2
+a, b = b, a       # swap
+print(a, b)       # 2 1
+```
+
+### All augmented forms
+
+`+=  -=  *=  /=  //=  %=  **=` plus the bitwise forms `&=  |=  ^=  <<=  >>=`.
+
+```python
+n = 6
+n &= 3        # 6 & 3 = 2
+n <<= 2       # 2 << 2 = 8
+print(n)      # 8
+```
+
+`x += 1` is not the same as `x = x + 1` for every type. There is **no** `++` or `--` in Python; use `x += 1`.
+
+### In-place vs new object, and the walrus operator
+
+For **mutable** types (lists), `+=` modifies the object **in place**; for **immutable** types (str, tuple, int) it creates a new object.
+
+```python
+a = [1, 2]
+b = a
+a += [3]            # in place: the same list is extended
+print(b)            # [1, 2, 3]
+
+a = a + [4]         # creates a NEW list; b is unaffected
+print(a)            # [1, 2, 3, 4]
+print(b)            # [1, 2, 3]
+
+s = 'a'
+t = s
+s += 'b'            # new string
+print(s, t)         # ab a
+```
+
+**Walrus operator `:=` (Python 3.8+)** — assigns a value **inside an expression**.
+
+```python
+if (n := len("hello")) > 3:
+    print(n)                     # 5
+
+data = [1, 2, 3, 4]
+while (item := data.pop()) > 2:
+    print(item)                  # 4  then  3
+```
+
+```python
+x := 5           # SyntaxError (not allowed as a bare statement)
+(x := 5)         # allowed, wrapped in parentheses
+```
+
+---
+
+## 5. Expressions
 
 An **expression** is a combination of **operands and operators** that Python **evaluates to produce a value**.
 
@@ -199,9 +442,35 @@ When an expression has **more than one operator**, Python needs rules to decide 
 2. **Associativity** of operators: the direction when operators have the same precedence
 3. **Parentheses** `()`: used to force the order we want
 
+### Expression vs statement
+
+| | Expression | Statement |
+|---|---|---|
+| Produces a value? | **Yes** | No (it performs an action) |
+| Can sit on the right of `=` or inside `print()`? | Yes | No |
+| Examples | `3 + 4`, `x > 5`, `f(2)`, `"a" if c else "b"`, `[i for i in range(3)]` | `x = 5`, `import math`, `if ...:`, `for ...:`, `def f():`, `return x` |
+
+```python
+n = 7
+label = "even" if n % 2 == 0 else "odd"     # conditional EXPRESSION
+print(label)                                 # odd
+
+x = (y = 5)       # SyntaxError: assignment is a statement, not an expression
+```
+
+An expression on its own line is also a valid statement (an *expression statement*): `print("hi")`.
+
+### Evaluating text as an expression
+
+```python
+print(eval("2 + 3 * 4"))     # 14
+```
+
+`eval()` runs any expression in a string. Never use it on untrusted input; use `ast.literal_eval()` for literals only.
+
 ---
 
-## 5. Precedence of Operators
+## 6. Precedence of Operators
 
 Operators with **higher precedence** are evaluated **first**.
 
@@ -247,9 +516,50 @@ print(x)    # 7.0
 
 > **Correction:** In your original notes, `10 - 4 = 6` was written, but `5 + 6` is **11**, not 10. So the correct answer is **7.0**. It is a float (`7.0`, not `7`) because `/` always returns a float.
 
+### The full precedence table (high to low)
+
+| Level | Operators | Associativity |
+|:-----:|-----------|:-------------:|
+| 1 | `( )` grouping, `x[i]`, `x.attr`, `f()` | left to right |
+| 2 | `**` | **right to left** |
+| 3 | `+x`, `-x`, `~x` (unary) | right to left |
+| 4 | `*`, `/`, `//`, `%`, `@` | left to right |
+| 5 | `+`, `-` | left to right |
+| 6 | `<<`, `>>` | left to right |
+| 7 | `&` | left to right |
+| 8 | `^` | left to right |
+| 9 | `\|` | left to right |
+| 10 | `==  !=  <  <=  >  >=  is  is not  in  not in` (all comparisons, chainable) | left to right (chained) |
+| 11 | `not x` | right to left |
+| 12 | `and` | left to right |
+| 13 | `or` | left to right |
+| 14 | `x if c else y` | right to left |
+| 15 | `lambda` | |
+| 16 (lowest) | `:=` | |
+
+Examples that follow from the table:
+
+```python
+print(2 + 3 * 4 ** 2)        # 50    4**2=16, 3*16=48, 2+48
+print(-3 ** 2)               # -9    -(3**2)
+print(2 ** -1)               # 0.5   unary minus on the right of ** binds first
+print(1 + 2 << 3)            # 24    (1+2) << 3 ; arithmetic is above shifts
+print(5 & 1 == 1)            # True  (5 & 1) == 1 ; in Python & is above ==
+print(not 1 == 2)            # True  not (1 == 2)
+print(True or False and False)   # True   and is above or
+print(1 < 2 + 3 < 10)        # True  arithmetic first, then the chained comparison
+```
+
+### Tips
+
+- `and` binds tighter than `or`: `a or b and c` means `a or (b and c)`.
+- `not` is **lower** than comparisons, so `not a == b` means `not (a == b)`.
+- Bitwise operators sit **above** comparisons in Python (unlike C), but mixing them with `and`/`or` is still confusing: parenthesise.
+- When in doubt, add parentheses. Readable code beats memorising the table.
+
 ---
 
-## 6. Associativity of Operators
+## 7. Associativity of Operators
 
 When two operators have the **same precedence**, **associativity** decides the direction of evaluation.
 
@@ -291,9 +601,31 @@ print((2 ** 3) ** 2)      # 64  (parentheses change the result)
 a = b = c = 5     # c = 5 first, then b = c, then a = b
 ```
 
+### Same precedence, order matters
+
+```python
+print(100 / 10 / 2)       # 5.0    (100/10)/2, not 100/(10/2)=20.0
+print(100 // 7 * 7)       # 98     (100//7)*7 = 14*7
+print(100 * 7 // 100)     # 7      (100*7)//100
+print(2 ** 2 ** 3)        # 256    2 ** (2 ** 3)
+print(-2 ** 2 ** 2)       # -16    -(2 ** (2 ** 2))
+```
+
+Comparison operators are special: they **chain** rather than group (`1 < x < 10` means `1 < x and x < 10`). See `8-python_comparison_operators.md`.
+
+### `/` and `*` are order-sensitive
+
+Because `/` and `*` have equal precedence and are left-associative, forgetting brackets in a denominator is a classic bug:
+
+```python
+a = 4
+print(12 / 2 * a)        # 24.0   (12/2)*a
+print(12 / (2 * a))      # 1.5    12 / (2*a)
+```
+
 ---
 
-## 7. Importance of Parentheses `( )`
+## 8. Importance of Parentheses `( )`
 
 - Parentheses have the **highest precedence**.
 - They **override** the default order and make the expression **easier to read**.
@@ -322,9 +654,65 @@ print((2 + 3) * 4)     # 20
 
 > **Tip:** Even when not required, use parentheses to make the intention clear. Nested parentheses are evaluated from the **innermost** outwards.
 
+### Nested parentheses
+
+```python
+print(((2 + 3) * (4 - 1)) ** 2)    # 225   ((5*3))**2 = 15**2
+print(2 * (3 + (4 - 1) * 2))       # 18    inner (4-1)=3 -> 3*2=6 -> 3+6=9 -> 2*9
+```
+
+### Parentheses are not always grouping
+
+```python
+t = (5)          # just the int 5
+t = (5,)         # a tuple with one element (the comma makes the tuple)
+print(type((5)), type((5,)))    # <class 'int'> <class 'tuple'>
+```
+
 ---
 
-## 8. Input from the Keyboard
+## 9. Order of Evaluation
+
+### Precedence is not execution order
+
+Precedence decides **grouping**; operands are still evaluated **left to right**.
+
+```python
+def f(x):
+    print("f called with", x)
+    return x
+
+result = f(1) + f(2) * f(3)
+# f called with 1
+# f called with 2
+# f called with 3
+print(result)        # 7   -> 1 + (2 * 3)
+```
+
+### Subtle cases
+
+In an assignment, the **right side is evaluated first**, then targets are assigned **left to right**:
+
+```python
+i = 0
+a = [0, 0]
+i, a[i] = 1, 5      # RHS (1, 5) first; then i = 1; then a[i] -> a[1] = 5
+print(i, a)         # 1 [0, 5]
+```
+
+`and` / `or` **short-circuit** (the right side may never run), but arithmetic operators do not:
+
+```python
+print(0 and 1 / 0)       # 0   (right side skipped, no error)
+print(1 or 1 / 0)        # 1
+print(1 / 0 and 0)       # ZeroDivisionError
+```
+
+See `8-python_comparison_operators.md` for short-circuit evaluation in detail.
+
+---
+
+## 10. Input from the Keyboard
 
 ### The `input()` function
 
@@ -351,7 +739,7 @@ x = int(input("Enter a number: "))      # user types 25
 print(x * 2)                            # 50
 ```
 
-### Reading two values in one line
+### Reading several values
 
 ```python
 a, b = map(int, input("Enter two numbers: ").split())
@@ -363,9 +751,29 @@ Enter two numbers: 10 20
 30
 ```
 
+```python
+nums = list(map(float, input("Enter numbers: ").split()))
+print(sum(nums) / len(nums))            # average   (input 2 4 9 -> 5.0)
+```
+
+### Validating input
+
+`int()` raises `ValueError` if the text is not a number (see `4-python_base_type_conversion_notes.md`). Ask again until it is valid:
+
+```python
+while True:
+    text = input("Enter an integer: ")
+    try:
+        n = int(text)
+        break
+    except ValueError:
+        print("Invalid, try again")
+print("You entered", n)
+```
+
 ---
 
-## 9. Programs Using Formulas
+## 11. Programs Using Formulas
 
 **Steps to solve any formula-based program:**
 
@@ -373,9 +781,7 @@ Enter two numbers: 10 20
 2. Write the formula as a Python expression (use `*` for multiplication and **brackets** to keep the order right).
 3. Print the result.
 
----
-
-### 9.1 Area of a Rectangle
+### 11.1 Area of a Rectangle
 
 Formula: `area = length x breadth`
 
@@ -412,7 +818,7 @@ Area: 75
 
 ---
 
-### 9.2 Area of a Triangle
+### 11.2 Area of a Triangle
 
 Formula: `area = 1/2 x base x height`, or `(base x height) / 2`
 
@@ -441,7 +847,7 @@ print("Area:", area)
 
 ---
 
-### 9.3 Area of a Trapezium
+### 11.3 Area of a Trapezium
 
 A **trapezium** is a four-sided figure with **one pair of parallel sides** (`a` and `b`). `h` is the **perpendicular distance** between them.
 
@@ -471,7 +877,7 @@ Step by step:  (a + b) = 16
 
 ---
 
-### 9.4 Area of a Circle
+### 11.4 Area of a Circle
 
 Formula: `area = pi x r^2`, where `pi = 3.14159` (approx.)
 
@@ -512,7 +918,7 @@ print("Circumference:", 2 * math.pi * r)
 
 ---
 
-### 9.5 Kilometres to Miles
+### 11.5 Kilometres to Miles
 
 Conversion factors:
 
@@ -526,7 +932,7 @@ Formula: `miles = 0.621371 x km`
 ```python
 km = 15
 miles = 0.621371 * km
-print("Miles:", miles)           # about 9.320565
+print("Miles:", miles)           # Miles: 9.320565
 ```
 
 With input and tidy output:
@@ -547,12 +953,12 @@ Miles: 9.32
 ```python
 miles = 10
 km = 1.60934 * miles
-print("Km:", km)                 # 16.0934
+print("Km:", km)                 # Km: 16.0934
 ```
 
 ---
 
-### 9.6 Displacement (Distance Moved from Start to End)
+### 11.6 Displacement (Distance Moved from Start to End)
 
 **Displacement** is how far an object moves from its **start position to its end position**.
 
@@ -598,7 +1004,7 @@ Step by step:  v*v = 36,  u*u = 16
 
 ---
 
-### 9.7 Total Surface Area of a Cuboid
+### 11.7 Total Surface Area of a Cuboid
 
 **What is a cuboid?**
 A **cuboid** is a **three-dimensional (3D)** solid figure with:
@@ -654,7 +1060,46 @@ lateral_area = 2 * height * (length + breadth)          # 210 (four side faces o
 
 ---
 
-### 9.8 Roots of a Quadratic Equation
+### 11.8 More Practice Programs
+
+**Simple interest**: `SI = (P x R x T) / 100`
+
+```python
+p = float(input("Principal: "))
+r = float(input("Rate: "))
+t = float(input("Time (years): "))
+si = (p * r * t) / 100
+print("Simple Interest:", si)       # P=1000, R=5, T=2 -> 100.0
+```
+
+**Celsius to Fahrenheit**: `F = (C x 9/5) + 32`
+
+```python
+c = float(input("Celsius: "))
+f = (c * 9 / 5) + 32
+print("Fahrenheit:", f)             # c=37 -> 98.6
+```
+
+**Swap two numbers**
+
+```python
+a = int(input("a: "))
+b = int(input("b: "))
+a, b = b, a
+print(a, b)
+```
+
+**Minutes to hours and minutes** (uses `divmod`)
+
+```python
+total = 135
+h, m = divmod(total, 60)
+print(h, "h", m, "min")             # 2 h 15 min
+```
+
+---
+
+### 11.9 Roots of a Quadratic Equation
 
 A **quadratic equation** has the form:
 
@@ -742,40 +1187,24 @@ import cmath
 print(cmath.sqrt(-4))      # 2j
 ```
 
----
-
-### 9.9 More Practice Programs
-
-**Simple interest**: `SI = (P x R x T) / 100`
+**A complete version that handles every case:**
 
 ```python
-p = float(input("Principal: "))
-r = float(input("Rate: "))
-t = float(input("Time (years): "))
-si = (p * r * t) / 100
-print("Simple Interest:", si)       # P=1000, R=5, T=2 -> 100.0
-```
+import cmath
 
-**Celsius to Fahrenheit**: `F = (C x 9/5) + 32`
+def roots(a, b, c):
+    if a == 0:
+        raise ValueError("a must not be 0 (not a quadratic equation)")
+    s = cmath.sqrt(b * b - 4 * a * c)
+    return (-b + s) / (2 * a), (-b - s) / (2 * a)
 
-```python
-c = float(input("Celsius: "))
-f = (c * 9 / 5) + 32
-print("Fahrenheit:", f)             # c=37 -> 98.6
-```
-
-**Swap two numbers**
-
-```python
-a = int(input("a: "))
-b = int(input("b: "))
-a, b = b, a
-print(a, b)
+print(roots(1, -3, 2))     # ((2+0j), (1+0j))
+print(roots(1, 2, 5))      # ((-1+2j), (-1-2j))
 ```
 
 ---
 
-## 10. Formula Summary
+## 12. Formula Summary
 
 | Program                   | Formula                     | Python expression                        |
 | ------------------------- | --------------------------- | ---------------------------------------- |
@@ -794,23 +1223,60 @@ print(a, b)
 
 ---
 
-## 11. Quick Revision Points
+## 13. Quick Cheat Sheet
 
 - **Operator** performs an operation; **operands** are the values it works on.
+- Kinds by operand count: unary (`-a`), binary (`a + b`), ternary (`x if c else y`).
 - Types: arithmetic, assignment, unary minus, relational, logical, bitwise, membership, identity, special and mathematical.
 - Arithmetic operators: `+  -  *  /  //  %  **`.
 - `/` always gives a **float**: `14 / 4 = 3.5`.
-- `//` gives the **quotient**: `14 // 4 = 3`.
-- `%` gives the **remainder**: `14 % 4 = 2`.
-- `**` is power: `2 ** 5 = 32`.
-- An **expression** is operands plus operators that evaluate to a value.
-- **Precedence** (high to low): `( )`, then `**`, then `* / // %`, then `+ -`.
-- **Associativity:** left to right for most operators; **right to left for `**`\*\* and assignment.
+- `//` gives the **quotient** (floored): `14 // 4 = 3`, `-14 // 4 = -4`.
+- `%` gives the **remainder** (sign of the divisor): `14 % 4 = 2`, `-14 % 4 = 2`, `14 % -4 = -2`.
+- `divmod(a, b)` returns `(a // b, a % b)`.
+- `**` is power: `2 ** 5 = 32`; `-2 ** 2 = -4`; `2 ** -1 = 0.5`.
+- `x += 1` is augmented assignment; there is no `++`. `+=` on a list works in place.
+- `:=` (walrus, 3.8+) assigns inside an expression.
+- `+` and `*` also work on strings, lists and tuples (concatenate / repeat); `"a" + 1` is a `TypeError`.
+- An **expression** produces a value; a **statement** performs an action (`x = 5`, `if`, `import`).
+- **Precedence** (high to low): `( )`, `**`, unary `+ - ~`, `* / // % @`, `+ -`, `<< >>`, `&`, `^`, `|`, comparisons, `not`, `and`, `or`, `if-else`, `:=`.
+- **Associativity:** left to right for most operators; **right to left for `**` and assignment**.
 - `2 ** 3 ** 2 = 512` (not 64).
 - `5 + 2 * 3 - 8 / 2 = 7.0` (not 6).
+- Precedence decides grouping, not the order operands are evaluated (that is left to right).
 - Use **parentheses** to force the order, especially around the numerator and denominator in formulas.
 - `input()` always returns a **string**; use `int()` or `float()` to convert it.
 - Circle area is `math.pi * r ** 2` (not `math.pi ** r * r`).
 - Displacement is `(v*v - u*u) / (2*a)`; the denominator needs brackets.
 - Cuboid total surface area is `2 * (l*h + l*b + b*h)`.
-- Quadratic roots use `±`: one root with `+`, one with `-`, and brackets around both the numerator and `(2*a)`.
+- Quadratic roots use `±`: one root with `+`, one with `-`, and brackets around both the numerator and `(2*a)`; use `cmath` when `D < 0`.
+
+---
+
+## 14. Practice Questions
+
+1. What are `14 // 4`, `14 % 4` and `14 / 4`?
+2. Evaluate `-14 // 4` and `-14 % 4`. Why are they not `-3` and `-2`?
+3. What is `2 ** 3 ** 2`? What is `(2 ** 3) ** 2`?
+4. What is `-3 ** 2`? How do you get `9`?
+5. Evaluate `5 + 2 * 3 - 8 / 2` step by step.
+6. What does `divmod(135, 60)` return?
+7. After `a = [1, 2]; b = a; a += [3]`, what is `b`? What if you wrote `a = a + [3]` instead?
+8. What is the difference between an expression and a statement? Is `x = 5` an expression?
+9. What does `"ab" * 3 + "c"` give? Why is `"a" + 1` an error?
+10. Write the correct Python expression for the displacement `s = (v^2 - u^2) / 2a`.
+
+<details>
+<summary>Answers</summary>
+
+1. `3`, `2` and `3.5`.
+2. `-4` and `2`. `//` rounds toward **negative infinity** (floor of -3.5 is -4), and `%` keeps the identity `a == (a // b) * b + a % b`: `-14 == 4 * (-4) + 2`.
+3. `512` (right to left: `2 ** 9`); `64`.
+4. `-9`, because `**` binds tighter than unary minus. Use `(-3) ** 2` to get `9`.
+5. `2 * 3 = 6`, `8 / 2 = 4.0`, `5 + 6 = 11`, `11 - 4.0 = 7.0`.
+6. `(2, 15)`.
+7. With `a += [3]` the list is extended **in place**, so `b` is `[1, 2, 3]`. With `a = a + [3]` a **new** list is created and `b` stays `[1, 2]`.
+8. An expression **produces a value** (`3 + 4`); a statement **performs an action** (`x = 5`, `if`, `import`). `x = 5` is a statement, not an expression.
+9. `'ababab' + 'c'` gives `'abababc'`. `"a" + 1` is a `TypeError` because Python never converts between `str` and `int` implicitly; use `"a" + str(1)`.
+10. `s = (v * v - u * u) / (2 * a)`. The brackets around `(2 * a)` are required.
+
+</details>

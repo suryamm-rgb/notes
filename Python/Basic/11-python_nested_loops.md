@@ -1,5 +1,5 @@
 # Python Nested Loops & Pattern Programs
-### Beginner → Advanced Notes
+### Concepts explained step by step, from the basics to advanced
 
 ---
 
@@ -15,13 +15,12 @@
 9. [More Nested Loop Programs](#9-more-nested-loop-programs)
 10. [Advanced Topics](#10-advanced-topics)
 11. [Common Mistakes](#11-common-mistakes)
-12. [Practice Questions](#12-practice-questions)
+12. [Quick Cheat Sheet](#12-quick-cheat-sheet)
+13. [Practice Questions](#13-practice-questions)
 
 ---
 
 ## 1. What is a Nested Loop?
-
-### Beginner level
 
 A **nested loop** is a **loop inside another loop**.
 
@@ -67,6 +66,42 @@ for i in range(1, 4):
 
 Total rounds = outer rounds x inner rounds = 3 x 3 = **9**.
 
+The inner loop does not have to be a `range`. Any iterable works, and the inner range may depend on the outer variable.
+
+```python
+for word in ["hi", "yo"]:
+    for ch in word:
+        print(word, ch)
+# hi h
+# hi i
+# yo y
+# yo o
+
+for i in range(1, 4):
+    for j in range(i):          # inner rounds = i (1, then 2, then 3)
+        print(i, j)
+# 1 0
+# 2 0
+# 2 1
+# 3 0
+# 3 1
+# 3 2
+```
+
+Rounds are **outer x inner** only when the inner size is fixed. Otherwise add up the inner sizes: 1 + 2 + 3 = 6 above.
+
+- Python has **no block scope**: loop variables stay alive after the loops finish.
+
+```python
+for i in range(3):
+    for j in range(2):
+        pass
+print(i, j)      # 2 1   (both still exist)
+```
+
+- If the inner iterable is **empty**, the inner body never runs, but the outer loop still does.
+- Total work is the **sum of the inner sizes**, which is why `O(n * m)` is the usual estimate for two loops (see section 10).
+
 ---
 
 ## 2. How Nested Loops Execute
@@ -108,6 +143,35 @@ for i in range(1, 4):
     print()                   # inside outer loop only (after inner finishes)
 print("done")                 # outside both loops
 ```
+
+The expression after `in` is evaluated **once per entry into that loop**. So the inner `range(...)` is rebuilt for every outer round.
+
+```python
+for i in range(1, 4):
+    print("outer", i)
+    for j in range(i):          # new range(i) each time
+        print("  inner", j)
+# outer 1
+#   inner 0
+# outer 2
+#   inner 0
+#   inner 1
+# outer 3
+#   inner 0
+#   inner 1
+#   inner 2
+```
+
+Reassigning the loop variable inside the body does **not** change how many times the loop runs; the next round takes the next value from the iterator.
+
+```python
+for i in range(3):
+    i = 10                  # overwritten, but the loop still runs 3 times
+    print(i, end=' ')
+# 10 10 10
+```
+
+Each `for` creates an **iterator** (`iter(range(...))`) and calls `next()` on it. For a nested loop there is one live iterator per loop level. Never add or remove items of a list you are looping over; iterate over a copy (`for x in lst[:]`) if you must change it.
 
 ---
 
@@ -152,6 +216,39 @@ for i in range(1, 4):
 | `sep=`    | what to put **between** multiple values   | `' '`   |
 
 `print('')` and `print()` both just print a new line.
+
+Unpack a list into `print` with `*`, and align columns with format specs.
+
+```python
+row = [1, 2, 3]
+print(*row)                      # 1 2 3
+print(*row, sep=', ')            # 1, 2, 3
+print(' '.join(map(str, row)))   # 1 2 3
+
+for i in range(1, 4):
+    for j in range(1, 4):
+        print(f"{i * j:>3}", end='')     # width 3, right aligned
+    print()
+#   1  2  3
+#   2  4  6
+#   3  6  9
+```
+
+Many tiny `print` calls are slow. Build each row as one string and print once, or write to `sys.stdout`.
+
+```python
+import sys
+
+for i in range(1, 4):
+    print(''.join(str(i * j).rjust(3) for j in range(1, 4)))   # one print per row
+
+sys.stdout.write("no automatic newline")
+sys.stdout.write("\n")
+print("progress", end='', flush=True)   # flush=True forces the text out now
+```
+
+- `end=''` output may stay in the buffer until a newline; use `flush=True` for progress bars.
+- `print(..., file=sys.stderr)` sends the text to the error stream instead.
 
 ---
 
@@ -200,8 +297,6 @@ if count == 2
 | `count` set only once                     | **reset `count = 0`** for each `n`         |
 | Missing colons after `for` and `if`       | add `:`                                    |
 
-### Faster versions (Intermediate → Advanced)
-
 **Using `break` and `for-else`:**
 
 ```python
@@ -211,9 +306,12 @@ for n in range(2, 101):
             break
     else:
         print(n, end=' ')       # runs only if no divisor found
+# 2 3 5 7 11 13 17 19 23 29 31 37 41 43 47 53 59 61 67 71 73 79 83 89 97
 ```
 
-**Checking only up to the square root:**
+`for-else`: the `else` block runs only when the loop finished **without** hitting `break`.
+
+**Checking only up to the square root** (a composite number always has a divisor <= its square root):
 
 ```python
 import math
@@ -224,6 +322,7 @@ for n in range(2, 101):
             break
     else:
         print(n, end=' ')
+# 2 3 5 7 11 13 17 19 23 29 31 37 41 43 47 53 59 61 67 71 73 79 83 89 97
 ```
 
 | Method                  | Inner-loop work for each n |
@@ -231,6 +330,22 @@ for n in range(2, 101):
 | Count all factors       | n rounds                   |
 | break at first divisor  | up to n - 2 rounds         |
 | square-root limit       | about √n rounds            |
+
+**Sieve of Eratosthenes** (the fastest simple method for a whole range): cross out multiples of each prime.
+
+```python
+limit = 100
+is_prime = [True] * (limit + 1)
+is_prime[0] = is_prime[1] = False
+for i in range(2, math.isqrt(limit) + 1):
+    if is_prime[i]:
+        for j in range(i * i, limit + 1, i):      # start at i*i, step i
+            is_prime[j] = False
+print([n for n, p in enumerate(is_prime) if p])
+# [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97]
+```
+
+(Add `import math` at the top.) The sieve is roughly `O(n log log n)`, against about `O(n * sqrt(n))` for the square-root method.
 
 ---
 
@@ -260,11 +375,42 @@ for i in range(1, rows + 1):        # each row
 3. In row `i`, how many **stars / numbers**?
 4. Do you print a **new line** after each row?
 
+Every pattern is a **rule on `(i, j)`**: print the character when the rule is true, a space otherwise.
+
+```python
+n = 4
+for i in range(1, n + 1):
+    for j in range(1, n + 1):
+        print('*' if j <= i else ' ', end='')    # rule: column <= row
+    print()
+# *
+# **
+# ***
+# ****
+```
+
+Spaces and stars are two separate counts per row. Work them out in a small table (row -> spaces, stars) **before** writing code.
+
+Wrap a pattern in a function with `n` as a parameter, and let string methods do the padding.
+
+```python
+def pyramid(n):
+    for i in range(1, n + 1):
+        print(('*' * (2 * i - 1)).center(2 * n - 1).rstrip())
+
+pyramid(3)
+#   *
+#  ***
+# *****
+```
+
+Prefer building one string per row (`' ' * a + '*' * b`) to printing character by character: it is shorter and faster. Keep the inner-loop version when the rule depends on **both** `i` and `j` (hollow shapes, checkerboards).
+
 ---
 
 ## 6. Star Patterns
 
-All examples use 5 rows.
+All examples use 5 rows. Beginner: basic shapes. Intermediate: aligned shapes and pyramids. Advanced: diamond, hollow shapes.
 
 ### Pattern 1: Square
 
@@ -312,6 +458,11 @@ for i in range(1, 6):
     for j in range(1, i + 1):
         print('*', end='')
     print()
+# *
+# **
+# ***
+# ****
+# *****
 ```
 
 **Shortcut using string repetition** (no inner loop needed):
@@ -319,6 +470,7 @@ for i in range(1, 6):
 ```python
 for i in range(1, 6):
     print('*' * i)
+# same output as above
 ```
 
 > 📝 Your note had `print('*', * i )`, which is invalid. The correct form is `print('*' * i)`.
@@ -388,6 +540,11 @@ for i in range(1, 6):
     for j in range(1, 6 - (i - 1)):  # 6 - i stars
         print('*', end='')
     print()
+# *****
+#  ****
+#   ***
+#    **
+#     *
 ```
 
 ### Pattern 5: Right-aligned triangle (increasing)
@@ -486,6 +643,24 @@ for i in range(1, n + 1):
 *       * 
 *       * 
 * * * * * 
+```
+
+### Hollow pyramid
+
+Only the first and last star of each row (and the whole last row) are printed.
+
+```python
+n = 5
+for i in range(1, n + 1):
+    row = [' '] * (n - i)                       # left padding
+    for j in range(2 * i - 1):
+        row.append('*' if i == n or j in (0, 2 * i - 2) else ' ')
+    print(''.join(row))
+#     *
+#    * *
+#   *   *
+#  *     *
+# *********
 ```
 
 ### Formula summary (n = number of rows)
@@ -591,6 +766,38 @@ for i in range(1, 6):
   5 10 15 20 25
 ```
 
+### Mirrored number pyramid (1 2 1 style)
+
+```python
+n = 4
+for i in range(1, n + 1):
+    left = ''.join(str(j) for j in range(1, i + 1))        # 1..i
+    right = ''.join(str(j) for j in range(i - 1, 0, -1))   # i-1..1
+    print(' ' * (n - i) + left + right)
+#    1
+#   121
+#  12321
+# 1234321
+```
+
+This works while the numbers are single digits (up to 9). Beyond that, use `str(j).rjust(width)` or separate the numbers with spaces.
+
+### Pascal's triangle with the previous row
+
+```python
+row = [1]
+for _ in range(5):
+    print(' '.join(map(str, row)).center(20).rstrip())
+    row = [a + b for a, b in zip([0] + row, row + [0])]
+#         1
+#        1 1
+#       1 2 1
+#      1 3 3 1
+#     1 4 6 4 1
+```
+
+Each new row is the sum of neighbouring pairs of the previous row, padded with zeros at both ends.
+
 ---
 
 ## 8. break and continue in Nested Loops
@@ -632,7 +839,7 @@ for i in range(1, 4):
 3 3
 ```
 
-### Exit BOTH loops (Advanced)
+### Exit BOTH loops
 
 **Option 1: flag variable**
 
@@ -660,7 +867,7 @@ def find_pair():
 print(find_pair())     # (2, 3)
 ```
 
-**Option 3: `for-else` trick**
+**Option 3: `for-else` trick** (trickier to read, best saved for when you know it well)
 
 ```python
 for i in range(1, 5):
@@ -671,7 +878,46 @@ for i in range(1, 5):
     else:
         continue      # inner loop did NOT break -> keep going
     break             # inner loop broke -> break the outer loop too
+# 2 3
 ```
+
+Remember: `else` after a loop runs when the loop was **not** stopped by `break`.
+
+**Flatten the loops with `itertools.product`:** one loop means one `break`.
+
+```python
+from itertools import product
+
+for i, j in product(range(1, 5), repeat=2):
+    if i * j == 6:
+        print(i, j)       # 2 3
+        break
+```
+
+**Get the first match with `next()` and a generator:**
+
+```python
+pair = next(((i, j) for i in range(1, 5) for j in range(1, 5) if i * j == 6), None)
+print(pair)               # (2, 3)
+```
+
+**Use an exception** (useful when the exit happens deep inside several loops or calls):
+
+```python
+class Found(Exception):
+    pass
+
+try:
+    for i in range(1, 5):
+        for j in range(1, 5):
+            if i * j == 6:
+                raise Found((i, j))
+except Found as e:
+    print(e.args[0])      # (2, 3)
+```
+
+Choose a **function with `return`** in most cases: it is the easiest to read. Avoid `goto`-style tricks; Python has no labelled `break`.
+
 
 ---
 
@@ -690,6 +936,9 @@ for row in matrix:
     for value in row:
         print(value, end=' ')
     print()
+# 1 2 3
+# 4 5 6
+# 7 8 9
 
 total = 0
 for row in matrix:
@@ -717,15 +966,107 @@ for i in range(1, 6):
 print(count)       # 15  ->  1+2+3+4+5 = n(n+1)/2
 ```
 
+### Index-based access and transpose
+
+```python
+matrix = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]
+for r in range(len(matrix)):
+    for c in range(len(matrix[r])):
+        print(matrix[r][c], end=' ')
+    print()
+# 1 2 3
+# 4 5 6
+# 7 8 9
+
+transpose = [[matrix[r][c] for r in range(3)] for c in range(3)]
+print(transpose)          # [[1, 4, 7], [2, 5, 8], [3, 6, 9]]
+```
+
 ### Armstrong / perfect-number style search between 1 and 1000 (idea)
 
 Outer loop picks the number, inner loop (or a `while` loop) tests it, just like the prime example.
+
+### Idioms for 2D data
+
+```python
+print(sum(map(sum, matrix)))                       # 45
+print([v for row in matrix for v in row])          # [1, 2, 3, 4, 5, 6, 7, 8, 9]
+print(list(zip(*matrix)))                          # [(1, 4, 7), (2, 5, 8), (3, 6, 9)]  (transpose)
+```
+
+### Gotcha: building a grid
+
+```python
+grid = [[0] * 3] * 3          # ❌ three names for the SAME row
+grid[0][0] = 1
+print(grid)                   # [[1, 0, 0], [1, 0, 0], [1, 0, 0]]
+
+grid = [[0] * 3 for _ in range(3)]    # ✅ a new row each time
+grid[0][0] = 1
+print(grid)                   # [[1, 0, 0], [0, 0, 0], [0, 0, 0]]
+```
+
+### Three levels deep
+
+```python
+triples = [(a, b, c) for c in range(1, 21) for b in range(1, c) for a in range(1, b) if a*a + b*b == c*c]
+print(triples)                # [(3, 4, 5), (6, 8, 10), (5, 12, 13), (9, 12, 15), (8, 15, 17), (12, 16, 20)]
+```
 
 ---
 
 ## 10. Advanced Topics
 
-### 1. Time cost grows fast
+### Never reuse the same variable name
+
+```python
+for i in range(3):
+    for i in range(3):      # ❌ overwrites the outer i
+        print(i, end=' ')
+# 0 1 2 0 1 2 0 1 2
+```
+
+The outer loop still runs 3 times (it takes its value from its own iterator), but the inner `i` hides it, which makes the code confusing.
+
+### Nested `while` and mixed loops
+
+```python
+i = 1
+while i <= 3:
+    for j in range(1, 4):
+        print(i * j, end=' ')
+    print()
+    i += 1
+# 1 2 3
+# 2 4 6
+# 3 6 9
+```
+
+### Nested comprehension
+
+```python
+pairs = [(i, j) for i in range(1, 4) for j in range(1, 4)]
+table = [[i * j for j in range(1, 6)] for i in range(1, 6)]
+print(pairs[:4])      # [(1, 1), (1, 2), (1, 3), (2, 1)]
+print(table[1])       # [2, 4, 6, 8, 10]
+```
+
+The **order** in the comprehension matches the nested `for` order (outer first).
+
+### `itertools.product` replaces nested loops
+
+```python
+from itertools import product
+
+for i, j in product(range(1, 4), range(1, 4)):
+    print(i, j)
+# 1 1
+# 1 2
+# ...
+# 3 3
+```
+
+### Time cost grows fast
 
 | Nesting depth | Rounds (n = 1000) |
 |---------------|-------------------|
@@ -735,42 +1076,37 @@ Outer loop picks the number, inner loop (or a `while` loop) tests it, just like 
 
 Two nested loops are **O(n²)**, three are **O(n³)**. Avoid deep nesting on big data when a better method exists (sets, dictionaries, math formulas).
 
-### 2. `itertools.product` replaces nested loops
-
 ```python
-from itertools import product
+a = [3, 8, 1, 9]
+b = [5, 1, 7]
 
-for i, j in product(range(1, 4), range(1, 4)):
-    print(i, j)
+# O(len(a) * len(b)): nested loops
+common = [x for x in a for y in b if x == y]
+
+# O(len(a) + len(b)): a set lookup replaces the inner loop
+common = [x for x in a if x in set(b)]      # build set(b) once outside for large data
+print(common)         # [1]
 ```
 
-### 3. Nested comprehension
+### `combinations` for unique pairs
 
 ```python
-pairs = [(i, j) for i in range(1, 4) for j in range(1, 4)]
-table = [[i * j for j in range(1, 6)] for i in range(1, 6)]
+from itertools import combinations
+
+print(list(combinations(range(1, 5), 2)))
+# [(1, 2), (1, 3), (1, 4), (2, 3), (2, 4), (3, 4)]
 ```
 
-The **order** in the comprehension matches the nested `for` order (outer first).
+This is the same result as the "unique pairs" nested loop in section 9.
 
-### 4. Never reuse the same variable name
+### Measuring
 
 ```python
-for i in range(3):
-    for i in range(3):      # ❌ overwrites the outer i
-        print(i)
+import timeit
+print(timeit.timeit("[i*j for i in range(100) for j in range(100)]", number=100))  # seconds (varies)
 ```
 
-### 5. Nested `while` and mixed loops
-
-```python
-i = 1
-while i <= 3:
-    for j in range(1, 4):
-        print(i * j, end=' ')
-    print()
-    i += 1
-```
+Comprehensions usually beat the equivalent loop with `append` by a modest margin; measure before optimising.
 
 ---
 
@@ -779,20 +1115,58 @@ while i <= 3:
 | Mistake                                      | Fix                                          |
 |----------------------------------------------|----------------------------------------------|
 | `for n % i == 0:`                            | use `if n % i == 0:`                         |
-| Forgetting to reset `count = 0` for each number | put `count = 0` **inside** the outer loop |
 | `print()` placed inside the inner loop       | put it **after** the inner loop (outer level)|
 | Missing `end=''` so everything prints vertically | add `end=''` or `end=' '`               |
 | `print('*', * i)`                            | `print('*' * i)`                             |
-| `" " * (i - 6)` (negative count)             | gives `''`; use the correct positive count   |
 | `end=')`                                     | `end=' '`                                    |
 | Typos `rnage`, `pirnt`                       | `range`, `print`                             |
 | Missing colon or wrong indentation           | every `for`/`if`/`else` ends with `:`, indent consistently |
 | Off-by-one with `range`                      | stop value is excluded: use `range(1, n + 1)`|
+
+| Mistake                                      | Fix                                          |
+|----------------------------------------------|----------------------------------------------|
+| Forgetting to reset `count = 0` for each number | put `count = 0` **inside** the outer loop |
+| `" " * (i - 6)` (negative count)             | gives `''`; use the correct positive count   |
 | Using the same variable in both loops        | use different names (`i`, `j`, `k`)          |
+| `break` expected to leave both loops         | it leaves only the inner one; use a flag, function or `for-else` |
+
+| Mistake                                      | Fix                                          |
+|----------------------------------------------|----------------------------------------------|
+| `[[0] * 3] * 3` to build a grid              | `[[0] * 3 for _ in range(3)]`                |
+| Changing a list while looping over it        | loop over a copy: `for x in lst[:]`          |
+| Deep nesting over big data                   | use sets/dicts, `itertools`, or a better algorithm |
+| Using a trailing `else` without understanding it | `else` runs only when no `break` happened |
 
 ---
 
-## 12. Practice Questions
+## 12. Quick Cheat Sheet
+
+| Need                         | Code                                           |
+|------------------------------|------------------------------------------------|
+| Rows then columns            | `for i in range(1, n+1): for j in range(1, n+1): ...; print()` |
+| Stay on the same line        | `print(x, end=' ')`                            |
+| New line after each row      | `print()` after the inner loop                 |
+| Stars in row `i`             | `'*' * i`                                      |
+
+| Need                         | Code                                           |
+|------------------------------|------------------------------------------------|
+| Inner depends on outer       | `for j in range(i)` or `range(i + 1, n)`       |
+| Leave both loops             | flag + `break`, or function + `return`         |
+| Aligned numbers              | `f"{x:>3}"`                                    |
+| Total rounds, triangle       | `n(n+1)/2`                                     |
+
+| Need                         | Code                                           |
+|------------------------------|------------------------------------------------|
+| Flatten nested loops         | `itertools.product(a, b)`                      |
+| Unique pairs                 | `itertools.combinations(seq, 2)`               |
+| Prime test                   | check divisors up to `math.isqrt(n)`, or a sieve |
+| Pyramid row                  | `(' ' * (n-i)) + '*' * (2*i-1)`                |
+| Grid of rows                 | `[[0]*c for _ in range(r)]`                    |
+| Transpose                    | `list(zip(*matrix))`                           |
+
+---
+
+## 13. Practice Questions
 
 Predict the output before running.
 
@@ -817,7 +1191,9 @@ for i in range(1, 4):
 
 # 4
 print(" " * -3 == "")
+```
 
+```python
 # 5
 for i in range(3):
     for j in range(3):
@@ -831,6 +1207,31 @@ for i in range(1, 6):
     for j in range(i, 6):
         count += 1
 print(count)
+
+# 7
+for i in range(3):
+    for j in range(3):
+        if j == 1:
+            break
+        print(i, j, end='; ')
+
+# 8
+print(len([(i, j) for i in range(4) for j in range(i)]))
+```
+
+```python
+# 9
+grid = [[0] * 2] * 2
+grid[0][0] = 1
+print(grid)
+
+# 10
+for i in range(2, 6):
+    for j in range(2, i):
+        if i % j == 0:
+            break
+    else:
+        print(i, end=' ')
 ```
 
 <details>
@@ -847,6 +1248,10 @@ print(count)
 4. `True` (a negative repeat count gives an empty string)
 5. `0 1; 0 2; 1 0; 1 2; 2 0; 2 1;`
 6. `15` (5 + 4 + 3 + 2 + 1)
+7. `0 0; 1 0; 2 0;` (the inner loop breaks at `j == 1`)
+8. `6` (0 + 1 + 2 + 3)
+9. `[[1, 0], [1, 0]]` (both rows are the same list object)
+10. `2 3 5` (the `else` runs only when no divisor was found)
 
 </details>
 

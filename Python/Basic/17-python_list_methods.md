@@ -1,6 +1,6 @@
 # Python List Methods
-### Adding, Removing, Searching, Reversing and Sorting
-### Beginner → Advanced Notes
+### Concepts explained step by step, from the basics to advanced
+Adding, Removing, Searching, Reversing and Sorting
 
 ---
 
@@ -13,9 +13,9 @@
 6. [sort()](#6-sort)
 7. [Return Values and Speed](#7-return-values-and-speed)
 8. [Mini Programs](#8-mini-programs)
-9. [Cheat Sheet](#9-cheat-sheet)
-10. [Common Mistakes](#10-common-mistakes)
-11. [Practice Questions](#11-practice-questions)
+9. [Common Mistakes](#9-common-mistakes)
+10. [Quick Cheat Sheet](#quick-cheat-sheet)
+11. [Practice Questions](#practice-questions)
 
 ---
 
@@ -45,6 +45,54 @@ help(list.insert)       # description of one method
 ```
 
 > ⚠️ **Golden rule:** methods that change the list in place (`append`, `extend`, `insert`, `remove`, `clear`, `reverse`, `sort`) **return `None`**. Never write `L = L.sort()`.
+
+Because the in-place methods return `None`, they cannot be chained:
+
+```python
+L = [3, 1, 2]
+print(L.append(4))              # None
+# L.sort().reverse()            # AttributeError: 'NoneType' object has no attribute 'reverse'
+print(sorted(L)[::-1])          # [4, 3, 2, 1]   chain the non-mutating versions instead
+```
+
+Built-in functions that work with lists (they are functions, not methods):
+
+```python
+L = [4, 1, 3]
+print(len(L), min(L), max(L), sum(L))   # 3 1 4 8
+print(3 in L)                           # True
+```
+
+A CPython list is a **dynamic array of pointers**. It over-allocates memory, so `append` is cheap on average (amortized O(1)) and the size grows in jumps, not on every append.
+
+```python
+import sys
+L = []
+sizes = []
+for i in range(10):
+    L.append(i)
+    sizes.append(sys.getsizeof(L))
+print(sizes)     # [88, 88, 88, 88, 120, 120, 120, 120, 184, 184]   (exact numbers vary by Python version)
+```
+
+A list is a `MutableSequence`:
+
+```python
+from collections.abc import MutableSequence
+print(isinstance([], MutableSequence))   # True
+```
+
+**Never change a list while looping over it.** The loop uses an internal index, so removing an item makes the loop skip the next one:
+
+```python
+L = [2, 4, 6, 1]
+for x in L:
+    if x % 2 == 0:
+        L.remove(x)
+print(L)         # [4, 1]   wrong! 4 was skipped
+L = [x for x in [2, 4, 6, 1] if x % 2 != 0]
+print(L)         # [1]      correct
+```
 
 ---
 
@@ -204,7 +252,7 @@ c = a.copy()         # real, independent list
 
 Other ways to copy: `a[:]`, `list(a)`, `copy.copy(a)`.
 
-#### Intermediate / Advanced: `copy()` is a SHALLOW copy
+### `copy()` is a SHALLOW copy
 
 The new list is separate, but **inner objects are shared**.
 
@@ -221,6 +269,71 @@ import copy
 c = copy.deepcopy(a) # copies everything, including inner lists
 c[0].append(100)
 print(a)             # unchanged by c
+```
+
+### `+=` vs `+` and aliases
+
+`a += b` changes the list **in place** (like `extend`), so every other name for that list sees the change. `a = a + b` builds a **new** list and rebinds `a`.
+
+```python
+a = [1, 2]; b = a
+a += [3]
+print(b)             # [1, 2, 3]   b sees it (same list)
+
+a = [1, 2]; b = a
+a = a + [3]
+print(a, b)          # [1, 2, 3] [1, 2]   a is a new list, b is untouched
+```
+
+`extend` accepts any iterable, including a generator or dict keys:
+
+```python
+L = [0]
+L.extend(x * x for x in range(1, 4))
+print(L)             # [0, 1, 4, 9]
+L.extend({'a': 1, 'b': 2})
+print(L)             # [0, 1, 4, 9, 'a', 'b']   only the keys
+```
+
+**Slice assignment** is the general tool behind `insert` and `extend`:
+
+```python
+L = [1, 2, 3]
+L[1:1] = [8, 9]              # insert several items at index 1
+print(L)                     # [1, 8, 9, 2, 3]
+L[len(L):] = [7]             # same as append / extend
+print(L)                     # [1, 8, 9, 2, 3, 7]
+```
+
+`L.extend(L)` is safe (the list is copied first):
+
+```python
+L = [1, 2]
+L.extend(L)
+print(L)                     # [1, 2, 1, 2]
+```
+
+Front insertion is O(n); use `collections.deque` when you add at both ends, and `bisect.insort` to insert into an already sorted list:
+
+```python
+from collections import deque
+import bisect
+
+d = deque([1, 2, 3])
+d.appendleft(0)              # O(1)
+print(d)                     # deque([0, 1, 2, 3])
+
+L = [10, 20, 40]
+bisect.insort(L, 30)         # finds the spot by binary search, then inserts
+print(L)                     # [10, 20, 30, 40]
+```
+
+Repeating a list copies **references**, not objects:
+
+```python
+grid = [[0]] * 3
+grid[0].append(1)
+print(grid)                  # [[0, 1], [0, 1], [0, 1]]   all three are the same inner list
 ```
 
 ---
@@ -268,16 +381,6 @@ if L1:
     L1.pop()
 ```
 
-#### Advanced: stack and queue
-
-```python
-stack = []
-stack.append(1); stack.append(2); stack.append(3)
-print(stack.pop(), stack.pop(), stack.pop())     # 3 2 1   (last in, first out)
-```
-
-`pop()` at the end is **fast** (O(1)). `pop(0)` at the front is **slow** (O(n)). For a real queue use `collections.deque` and `popleft()`.
-
 ### 3.2 `remove(element)`: remove by value
 
 Removes the **first** occurrence of the value.
@@ -301,22 +404,6 @@ if 99 in L1:
     L1.remove(99)
 ```
 
-**Remove ALL occurrences:**
-
-```python
-L = [1, 2, 3, 2, 4, 2]
-
-# 1. while loop
-while 2 in L:
-    L.remove(2)
-print(L)             # [1, 3, 4]
-
-# 2. comprehension (creates a new list)
-L = [1, 2, 3, 2, 4, 2]
-L = [x for x in L if x != 2]
-print(L)             # [1, 3, 4]
-```
-
 ### 3.3 `clear()`: remove all elements
 
 ```python
@@ -327,20 +414,6 @@ print(len(L1))       # 0
 ```
 
 Equivalent: `del L1[:]` or `L1[:] = []`.
-
-#### `clear()` vs `L1 = []`
-
-```python
-a = [1, 2]
-b = a                # two names, one list
-
-a = []               # a now points to a NEW empty list
-print(b)             # [1, 2]   b still has the old list
-
-a = b
-a.clear()            # empties the list itself
-print(b)             # []       b sees the change
-```
 
 ### 3.4 `del` statement
 
@@ -388,6 +461,92 @@ print(L)             # ❌ NameError: name 'L' is not defined
 | empty the list                                 | `clear()`              |
 | remove all items matching a condition          | list comprehension     |
 
+### Remove all matches and clear() vs rebinding
+
+```python
+L = [1, 2, 3, 2, 4, 2]
+
+# 1. while loop
+while 2 in L:
+    L.remove(2)
+print(L)             # [1, 3, 4]
+
+# 2. comprehension (creates a new list)
+L = [1, 2, 3, 2, 4, 2]
+L = [x for x in L if x != 2]
+print(L)             # [1, 3, 4]
+```
+
+### `clear()` vs `L1 = []`
+
+```python
+a = [1, 2]
+b = a                # two names, one list
+
+a = []               # a now points to a NEW empty list
+print(b)             # [1, 2]   b still has the old list
+
+a = b
+a.clear()            # empties the list itself
+print(b)             # []       b sees the change
+```
+
+### Pitfalls while removing
+
+`remove` and `index` compare with `==`, so `remove(1)` can remove `True` or `1.0`:
+
+```python
+L = [True, 0, 1.0]
+L.remove(1)
+print(L)             # [0, 1.0]   the first item equal to 1 was True
+```
+
+Extended-slice `del` works for any step, but extended-slice **assignment** needs exactly matching sizes:
+
+```python
+L = [0, 1, 2, 3, 4, 5]
+L[::2] = ['a', 'b', 'c']
+print(L)             # ['a', 1, 'b', 3, 'c', 5]
+L[::2] = ['x']       # ❌ ValueError: attempt to assign sequence of size 1 to extended slice of size 3
+```
+
+### Stack and queue
+
+```python
+stack = []
+stack.append(1); stack.append(2); stack.append(3)
+print(stack.pop(), stack.pop(), stack.pop())     # 3 2 1   (last in, first out)
+```
+
+`pop()` at the end is **fast** (O(1)). `pop(0)` at the front is **slow** (O(n)). For a real queue use `collections.deque` and `popleft()`.
+
+`pop(0)` in a loop makes an O(n²) algorithm. Compare it with `pop()`:
+
+```python
+from timeit import timeit
+setup = 'L = list(range(100_000))'
+t_end   = timeit('L.pop(); L.append(0)',  setup, number=10_000)
+t_front = timeit('L.pop(0); L.append(0)', setup, number=10_000)
+print(t_front > t_end)       # True   (removing from the front shifts every element)
+```
+
+A real queue with O(1) removal from the front:
+
+```python
+from collections import deque
+q = deque([1, 2, 3])
+print(q.popleft(), q)        # 1 deque([2, 3])
+```
+
+**Filter a list in place** (keeps the same list object, so other references see it):
+
+```python
+L = [1, 2, 3, 4, 5, 6]
+alias = L
+L[:] = [x for x in L if x % 2 == 0]
+print(alias)                 # [2, 4, 6]
+```
+
 ---
 
 ## 4. Index and Count
@@ -422,7 +581,16 @@ else:
 
 > Unlike `str.find()`, **lists have no `find()`**. `index()` raises an error instead of returning `-1`.
 
-**Find ALL positions (Advanced):**
+### 4.2 `count(element)`: how many times it appears
+
+```python
+L1 = [10, 30, 20, 30, 40, 30]
+print(L1.count(30))      # 3
+print(L1.count(20))      # 1
+print(L1.count(99))      # 0      (no error when missing)
+```
+
+### Find ALL positions
 
 ```python
 L = [10, 20, 10, 30, 10]
@@ -441,14 +609,7 @@ print(positions)             # [0, 2, 4]
 print([i for i, x in enumerate(L) if x == 10])     # [0, 2, 4]
 ```
 
-### 4.2 `count(element)`: how many times it appears
-
-```python
-L1 = [10, 30, 20, 30, 40, 30]
-print(L1.count(30))      # 3
-print(L1.count(20))      # 1
-print(L1.count(99))      # 0      (no error when missing)
-```
+### What does `count` compare?
 
 Counts only **top-level** elements that are **equal** (`==`) to the value:
 
@@ -458,11 +619,47 @@ print([[1], [1], 2].count(1))        # 0      (1 is not equal to [1])
 print([1, True, 1.0].count(1))       # 3      (1 == True == 1.0)
 ```
 
-Count of every distinct value (Advanced):
+### Count with a condition
+
+`count` only matches **equal** values. To count items that satisfy a rule, use `sum` with a generator:
+
+```python
+L = [5, 12, 7, 20, 3]
+print(sum(1 for x in L if x > 6))    # 3
+print(any(x > 15 for x in L))        # True
+print(all(x > 0 for x in L))         # True
+```
+
+### Count every distinct value
 
 ```python
 from collections import Counter
 print(Counter([1, 2, 1, 3, 1]))      # Counter({1: 3, 2: 1, 3: 1})
+```
+
+```python
+from collections import Counter
+c = Counter('mississippi')
+print(c.most_common(2))              # [('i', 4), ('s', 4)]
+```
+
+**Identity beats equality.** `index`, `count`, `in` and `remove` check `is` first and `==` second. That matters for `nan`, which is not equal to itself:
+
+```python
+nan = float('nan')
+L = [nan]
+print(L.count(nan), L.index(nan))                    # 1 0     same object, found by identity
+print(nan in L)                                      # True
+print([float('nan')].count(float('nan')))            # 0       two different nan objects
+```
+
+On a **sorted** list, search in O(log n) with `bisect` instead of O(n) `index`:
+
+```python
+from bisect import bisect_left
+L = [10, 20, 30, 40]
+i = bisect_left(L, 30)
+print(i, i < len(L) and L[i] == 30)                  # 2 True
 ```
 
 ---
@@ -498,6 +695,33 @@ print(L)                     # [1, 2, 3]  (unchanged)
 ```
 
 > `reverse()` **reverses the order**; it does **not sort** in descending order. `[3, 1, 2].reverse()` gives `[2, 1, 3]`.
+
+`reversed()` is **lazy**: it makes no copy (O(1) extra memory), while `L[::-1]` copies every element. A list reverse iterator starts from the end that existed when it was created:
+
+```python
+L = [1, 2, 3]
+it = reversed(L)
+L.append(4)
+print(list(it))              # [3, 2, 1]   4 was added after the iterator started
+```
+
+Reverse **in place** through slice assignment (also updates other references):
+
+```python
+L = [1, 2, 3]
+alias = L
+L[:] = L[::-1]
+print(alias)                 # [3, 2, 1]
+```
+
+`sorted(L, reverse=True)` is **not** the same as `sorted(L)` followed by `.reverse()`. With `reverse=True` equal items keep their original order (stability is preserved); a manual reverse flips them:
+
+```python
+pairs = [('a', 1), ('b', 1), ('c', 0)]
+print(sorted(pairs, key=lambda p: p[1], reverse=True))   # [('a', 1), ('b', 1), ('c', 0)]
+x = sorted(pairs, key=lambda p: p[1]); x.reverse()
+print(x)                                                 # [('b', 1), ('a', 1), ('c', 0)]
+```
 
 ---
 
@@ -543,6 +767,25 @@ Strings are sorted in **dictionary order by Unicode value** (uppercase letters c
 words = ['banana', 'Apple', 'cherry', 'apple']
 words.sort()
 print(words)         # ['Apple', 'apple', 'banana', 'cherry']
+```
+
+### `sort()` vs `sorted()`
+
+| Feature          | `L.sort()`                | `sorted(L)`                      |
+|------------------|---------------------------|----------------------------------|
+| Changes `L`?     | ✅ yes, in place          | ❌ no                            |
+| Returns          | `None`                    | a **new sorted list**            |
+| Works on         | **lists only**            | **any iterable** (tuple, string, set, dict) |
+| Parameters       | `key`, `reverse`          | `key`, `reverse`                 |
+
+```python
+L = [3, 1, 2]
+print(sorted(L))            # [1, 2, 3]
+print(L)                    # [3, 1, 2]   unchanged
+print(sorted('hello'))      # ['e', 'h', 'l', 'l', 'o']
+print(sorted((3, 1, 2)))    # [1, 2, 3]
+x = L.sort()
+print(x)                    # None
 ```
 
 ### `key`: sort by a rule
@@ -599,7 +842,7 @@ words.sort(key=len, reverse=True)
 print(words)         # ['apple', 'kiwi', 'fig']
 ```
 
-### Intermediate: `lambda` keys
+### `lambda` keys
 
 A **lambda** is a small one-line function.
 
@@ -621,7 +864,23 @@ words.sort(key=lambda w: (len(w), w))      # by length, then alphabetically
 print(words)         # ['fig', 'kiwi', 'pear', 'apple']
 ```
 
-### Advanced: sort is STABLE
+### Sorting nested lists
+
+Lists are compared element by element, so sorting a list of lists works naturally:
+
+```python
+L = [[2, 'b'], [1, 'z'], [2, 'a']]
+L.sort()
+print(L)             # [[1, 'z'], [2, 'a'], [2, 'b']]
+```
+
+### Mixed types cannot be sorted
+
+```python
+[3, 'a', 1].sort()   # ❌ TypeError: '<' not supported between instances of 'str' and 'int'
+```
+
+### Sort is STABLE
 
 Elements with **equal keys keep their original relative order**.
 
@@ -639,40 +898,43 @@ L.sort(key=str.lower)
 print(L)             # ['A', 'a', 'b', 'C']      'A' stays before 'a' (it came first)
 ```
 
-### Sorting nested lists
-
-Lists are compared element by element, so sorting a list of lists works naturally:
+Multi-step sorting, using stability (secondary rule first, primary rule last):
 
 ```python
-L = [[2, 'b'], [1, 'z'], [2, 'a']]
-L.sort()
-print(L)             # [[1, 'z'], [2, 'a'], [2, 'b']]
+people = [('Asha', 30), ('Ravi', 25), ('Meena', 30), ('John', 25)]
+people.sort(key=lambda p: p[0])                  # secondary: name
+people.sort(key=lambda p: p[1], reverse=True)    # primary: age, high to low
+print(people)    # [('Asha', 30), ('Meena', 30), ('John', 25), ('Ravi', 25)]
 ```
 
-### Mixed types cannot be sorted
+### `operator.itemgetter` and `cmp_to_key`
+
+`itemgetter` is a faster, cleaner replacement for simple lambdas. `cmp_to_key` adapts an old-style comparison function (returns negative, zero or positive):
 
 ```python
-[3, 'a', 1].sort()   # ❌ TypeError: '<' not supported between instances of 'str' and 'int'
+from operator import itemgetter
+from functools import cmp_to_key
+
+students = [('Asha', 90), ('Ravi', 85), ('Meena', 92)]
+students.sort(key=itemgetter(1))
+print(students)      # [('Ravi', 85), ('Asha', 90), ('Meena', 92)]
+
+L = [3, 1, 2]
+L.sort(key=cmp_to_key(lambda a, b: b - a))
+print(L)             # [3, 2, 1]
 ```
 
-### `sort()` vs `sorted()`
+### Internals
 
-| Feature          | `L.sort()`                | `sorted(L)`                      |
-|------------------|---------------------------|----------------------------------|
-| Changes `L`?     | ✅ yes, in place          | ❌ no                            |
-| Returns          | `None`                    | a **new sorted list**            |
-| Works on         | **lists only**            | **any iterable** (tuple, string, set, dict) |
-| Parameters       | `key`, `reverse`          | `key`, `reverse`                 |
+- The `key` function is called **once per element** (not once per comparison), and the keys are cached during the sort.
+- Do not change the list from inside `key`; Python detects it:
 
 ```python
 L = [3, 1, 2]
-print(sorted(L))            # [1, 2, 3]
-print(L)                    # [3, 1, 2]   unchanged
-print(sorted('hello'))      # ['e', 'h', 'l', 'l', 'o']
-print(sorted((3, 1, 2)))    # [1, 2, 3]
-x = L.sort()
-print(x)                    # None
+L.sort(key=lambda x: L.append(0) or x)   # ❌ ValueError: list modified during sort
 ```
+
+- Sorting `float('nan')` values gives unpredictable order because `nan` compares `False` with everything.
 
 Python's sort is **Timsort**: O(n log n), very fast on partly sorted data.
 
@@ -710,11 +972,57 @@ Python's sort is **Timsort**: O(n log n), very fast on partly sorted data.
 | `reverse()`, `copy()`, `clear()` | O(n)                 |
 | `sort()`                | O(n log n)                    |
 
+`append` is **amortized** O(1): occasionally the list must grow and copy its pointers, but that cost is spread over many appends. `insert(0, x)` and `pop(0)` are O(n) because every other element shifts.
+
+| Operation at the front / both ends | `list` | `collections.deque` |
+|------------------------------------|--------|---------------------|
+| `append` / `pop` (right)           | O(1)   | O(1)                |
+| insert / remove at the left        | O(n)   | O(1)                |
+| index in the middle `L[i]`         | O(1)   | O(n)                |
+
+Measure instead of guessing:
+
+```python
+from timeit import timeit
+print(timeit('L.insert(0, 1)', 'L = []', number=20_000) < 5)   # True   (always measure with your own data)
+```
+
 ---
 
 ## 8. Mini Programs
 
-**1. Stack (last in, first out)**
+**1. Top 3 scores**
+
+```python
+scores = [55, 92, 78, 92, 60]
+print(sorted(scores, reverse=True)[:3])      # [92, 92, 78]
+```
+
+**2. Remove all negative numbers**
+
+```python
+L = [3, -1, 4, -5, 9]
+L = [x for x in L if x >= 0]
+print(L)             # [3, 4, 9]
+```
+
+**3. Rotate right by one**
+
+```python
+L = [1, 2, 3, 4]
+L.insert(0, L.pop())
+print(L)             # [4, 1, 2, 3]
+```
+
+**4. Median**
+
+```python
+data = [7, 1, 5, 3, 9]
+data.sort()
+print(data[len(data) // 2])      # 5
+```
+
+**5. Stack (last in, first out)**
 
 ```python
 stack = []
@@ -725,7 +1033,7 @@ while stack:
 print()
 ```
 
-**2. Remove duplicates, keeping the order**
+**6. Remove duplicates, keeping the order**
 
 ```python
 L = [3, 1, 3, 2, 1]
@@ -736,38 +1044,6 @@ for x in L:
 print(result)        # [3, 1, 2]
 ```
 
-**3. Top 3 scores**
-
-```python
-scores = [55, 92, 78, 92, 60]
-print(sorted(scores, reverse=True)[:3])      # [92, 92, 78]
-```
-
-**4. Sort students by marks (highest first)**
-
-```python
-students = [('Asha', 90), ('Ravi', 85), ('Meena', 92)]
-students.sort(key=lambda s: s[1], reverse=True)
-for name, marks in students:
-    print(name, marks)
-```
-
-**5. Rotate right by one**
-
-```python
-L = [1, 2, 3, 4]
-L.insert(0, L.pop())
-print(L)             # [4, 1, 2, 3]
-```
-
-**6. Median**
-
-```python
-data = [7, 1, 5, 3, 9]
-data.sort()
-print(data[len(data) // 2])      # 5
-```
-
 **7. Second largest**
 
 ```python
@@ -776,7 +1052,24 @@ unique = sorted(set(L))
 print(unique[-2])                # 64
 ```
 
-**8. Insert into a sorted list**
+**8. Sort students by marks (highest first)**
+
+```python
+students = [('Asha', 90), ('Ravi', 85), ('Meena', 92)]
+students.sort(key=lambda s: s[1], reverse=True)
+for name, marks in students:
+    print(name, marks)
+```
+
+**9. Sort words by length, then alphabetically**
+
+```python
+words = ['pear', 'fig', 'apple', 'kiwi']
+words.sort(key=lambda w: (len(w), w))
+print(words)         # ['fig', 'kiwi', 'pear', 'apple']
+```
+
+**10. Insert into a sorted list**
 
 ```python
 L = [10, 20, 40, 50]
@@ -788,25 +1081,73 @@ L.insert(i, x)
 print(L)             # [10, 20, 30, 40, 50]
 ```
 
-**9. Remove all negative numbers**
+**11. Merge two sorted lists (two pointers)**
 
 ```python
-L = [3, -1, 4, -5, 9]
-L = [x for x in L if x >= 0]
-print(L)             # [3, 4, 9]
+a, b = [1, 4, 9], [2, 3, 10]
+i = j = 0
+merged = []
+while i < len(a) and j < len(b):
+    if a[i] <= b[j]:
+        merged.append(a[i]); i += 1
+    else:
+        merged.append(b[j]); j += 1
+merged.extend(a[i:])
+merged.extend(b[j:])
+print(merged)        # [1, 2, 3, 4, 9, 10]
 ```
 
-**10. Sort words by length, then alphabetically**
+**12. Keep a list sorted while inserting (bisect)**
 
 ```python
-words = ['pear', 'fig', 'apple', 'kiwi']
-words.sort(key=lambda w: (len(w), w))
-print(words)         # ['fig', 'kiwi', 'pear', 'apple']
+import bisect
+L = []
+for x in [30, 10, 20, 10]:
+    bisect.insort(L, x)
+print(L)             # [10, 10, 20, 30]
 ```
 
 ---
 
-## 9. Cheat Sheet
+## 9. Common Mistakes
+
+| Mistake                                              | Fix                                                    |
+|------------------------------------------------------|--------------------------------------------------------|
+| `L = L.append(x)` / `L = L.sort()`                   | just call `L.append(x)`; the result is `None`          |
+| `print(L.sort())` expecting a sorted list            | use `print(sorted(L))`                                 |
+| `append(1, 2)` or `append([1,2])` to add two items   | `extend([1, 2])`                                       |
+| `extend(5)`                                          | argument must be iterable: `extend([5])`               |
+| `L.pop()` on an empty list                           | check `if L:` first                                    |
+| `L.remove(x)` when `x` may be missing                | check `if x in L:`                                     |
+| Expecting `remove` to delete all matches             | it removes only the first; use a loop or comprehension |
+| `L.index(x)` for a missing item                      | it raises `ValueError`; check with `in`                |
+| Looking for `L.find(x)`                              | lists have no `find`; use `index` (or `in`)            |
+| `reversea()`, `reverse=false`, `'cat]`               | `reverse()`, `reverse=False`, `'cat'`                  |
+| Thinking `reverse()` sorts in descending order       | it only flips the current order                        |
+| Using `del L` then using `L`                         | `NameError`; use `clear()` to empty the list           |
+| `insert(70, x)` expecting an error                   | no error; the element goes to the end                  |
+
+| Mistake                                              | Fix                                                    |
+|------------------------------------------------------|--------------------------------------------------------|
+| `sort(True)`                                         | `sort(reverse=True)` (keyword-only)                    |
+| `sort(key=len)` on numbers                           | use `key=str` or another suitable function             |
+| Sorting a list with mixed types                      | convert to one type first                              |
+| `b = a` and expecting a copy                         | `b = a.copy()`                                         |
+| Using `copy()` on nested lists and editing inner lists | `copy.deepcopy()`                                    |
+| `del L[i]` while looping over `L`                    | loop over a copy or use a comprehension                |
+| `L1 = []` hoping to clear other references           | `L1.clear()`                                           |
+
+| Mistake                                              | Fix                                                    |
+|------------------------------------------------------|--------------------------------------------------------|
+| Modifying the list inside `key=` | build the keys outside; Python raises `ValueError: list modified during sort` |
+| `[[0]] * 3` to build a grid                          | `[[0] for _ in range(3)]`                              |
+| Using `pop(0)` / `insert(0, x)` in a big loop        | `collections.deque`                                    |
+| Sorting floats that may contain `nan`                | remove or replace `nan` first                          |
+| Using `a += b` on a function argument                | it mutates the caller's list; use `a = a + b` if unwanted |
+
+---
+
+## Quick Cheat Sheet
 
 ```text
 ADD        L.append(x)            one element at the end
@@ -830,36 +1171,28 @@ ORDER      L.reverse()            reverse in place
 REMEMBER   all in-place methods return None (only pop, index, count, copy return something)
 ```
 
----
+```text
+sort rules   L.sort(key=len)  L.sort(key=str.lower)  L.sort(key=lambda x: (a, b))
+             L.sort(key=..., reverse=True) keeps equal items in original order
+sort steps   sort by the secondary key first, then by the primary key (stable)
+join         a += b (in place)   a + b (new list)   a.extend(b)
+copy         a.copy()  a[:]  list(a)   (shallow);  copy.deepcopy(a) for nested
+in place     L[:] = [x for x in L if cond]   keeps the same list object
+```
 
-## 10. Common Mistakes
-
-| Mistake                                              | Fix                                                    |
-|------------------------------------------------------|--------------------------------------------------------|
-| `L = L.append(x)` / `L = L.sort()`                   | just call `L.append(x)`; the result is `None`          |
-| `print(L.sort())` expecting a sorted list            | use `print(sorted(L))`                                 |
-| `append(1, 2)` or `append([1,2])` to add two items   | `extend([1, 2])`                                       |
-| `extend(5)`                                          | argument must be iterable: `extend([5])`               |
-| `L.pop()` on an empty list                           | check `if L:` first                                    |
-| `L.remove(x)` when `x` may be missing                | check `if x in L:`                                     |
-| Expecting `remove` to delete all matches             | it removes only the first; use a loop or comprehension |
-| `L.index(x)` for a missing item                      | it raises `ValueError`; check with `in`                |
-| Looking for `L.find(x)`                              | lists have no `find`; use `index` (or `in`)            |
-| `reversea()`, `reverse=false`, `'cat]`               | `reverse()`, `reverse=False`, `'cat'`                  |
-| `sort(True)`                                         | `sort(reverse=True)` (keyword-only)                    |
-| `sort(key=len)` on numbers                           | use `key=str` or another suitable function             |
-| Sorting a list with mixed types                      | convert to one type first                              |
-| `b = a` and expecting a copy                         | `b = a.copy()`                                         |
-| Using `copy()` on nested lists and editing inner lists | `copy.deepcopy()`                                    |
-| `del L[i]` while looping over `L`                    | loop over a copy or use a comprehension                |
-| `L1 = []` hoping to clear other references           | `L1.clear()`                                           |
-| Thinking `reverse()` sorts in descending order       | it only flips the current order                        |
-| Using `del L` then using `L`                         | `NameError`; use `clear()` to empty the list           |
-| `insert(70, x)` expecting an error                   | no error; the element goes to the end                  |
+```text
+complexity   append/pop() O(1)  |  insert(0)/pop(0)/remove/index/count/in O(n)  |  sort O(n log n)
+queues       collections.deque: appendleft / popleft are O(1)
+sorted data  bisect.bisect_left(L, x)   bisect.insort(L, x)   O(log n) search
+equality     index / count / in / remove use  is  first, then  ==
+never        modify a list while looping over it; use a comprehension or a copy
+```
 
 ---
 
-## 11. Practice Questions
+## Practice Questions
+
+*Level guide: questions 1-9 are Beginner, 10-15 Intermediate, 16-18 mixed review, 19-20 Advanced.*
 
 Predict the output first.
 
@@ -976,7 +1309,33 @@ print([].pop())
 
 </details>
 
-### Mini challenges
+#### Advanced questions
+
+```python
+# 19
+L = [2, 4, 6, 1]
+for x in L:
+    if x % 2 == 0:
+        L.remove(x)
+print(L)
+
+# 20
+a = [[0]] * 2
+a[0].append(1)
+print(a)
+```
+
+<details>
+<summary>Answers to 19-20</summary>
+
+19. `[4, 1]` (removing while looping skips items)
+20. `[[0, 1], [0, 1]]` (both rows are the same inner list)
+
+</details>
+
+#### Mini challenges
+
+*1-3 Beginner, 4-7 Intermediate, 8-10 Advanced.*
 
 1. Read numbers until the user types `done`, store them with `append`, then print the sorted list and the largest value.
 2. Remove all occurrences of a given value from a list **in place**.

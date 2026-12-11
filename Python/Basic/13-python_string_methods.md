@@ -1,5 +1,5 @@
 # Python `str` Class and Its Methods
-### Beginner → Advanced Notes
+### Concepts explained step by step, from the basics to advanced
 
 ---
 
@@ -16,15 +16,13 @@
 10. [Inquiry Methods (Boolean)](#10-inquiry-methods-boolean)
 11. [Method Chaining and Immutability](#11-method-chaining-and-immutability)
 12. [Mini Programs](#12-mini-programs)
-13. [Cheat Sheet](#13-cheat-sheet)
+13. [Quick Cheat Sheet](#13-quick-cheat-sheet)
 14. [Common Mistakes](#14-common-mistakes)
 15. [Practice Questions](#15-practice-questions)
 
 ---
 
 ## 1. String as a Class and Object
-
-### Beginner level
 
 ```python
 s1 = 'Hello'
@@ -78,13 +76,17 @@ print(s2.find('th'))      # 2
 print(s2.upper())         # PYTHON
 ```
 
-### Intermediate level
-
 - `isinstance(s2, str)` → `True`.
 - Calling through the class gives the same result: `str.upper(s2)` is the same as `s2.upper()`. Python passes the object as the first argument (`self`).
 - Even `len(s2)` works through a method behind the scenes: it calls `s2.__len__()`.
 
-### Advanced: the idea in your own class
+```python
+print(isinstance(s2, str))    # True
+print(str.upper(s2))          # PYTHON
+print(s2.__len__())           # 6
+```
+
+### The idea in your own class
 
 ```python
 class Student:
@@ -111,7 +113,7 @@ print(s.name, s.result())           # Asha pass
 print(dir(str))
 ```
 
-It prints many names. Names with double underscores (`__len__`, `__add__`) are **special (dunder) methods** used by Python itself. To see only the ones you call directly:
+It prints a long list of names. Names with double underscores (`__len__`, `__add__`) are **special (dunder) methods** used by Python itself. To see only the ones you call directly:
 
 ```python
 public = [m for m in dir(str) if not m.startswith('__')]
@@ -129,6 +131,25 @@ help(str.find)
 find(...)
     S.find(sub[, start[, end]]) -> int
 ```
+
+- Dunder methods are what operators call: `"a" + "b"` runs `"a".__add__("b")`, `"x" in s` runs `s.__contains__("x")`, `s[0]` runs `s.__getitem__(0)`.
+- `help(str)` shows the full documentation of the class; `help("abc".upper)` works on a bound method too.
+- In the REPL, `"abc".` then Tab lists the methods.
+
+```python
+print("a".__add__("b"))           # ab
+print("abc".__contains__("b"))    # True
+```
+
+```python
+print(callable(getattr("abc", "upper")))      # True   (look up a method by name)
+print(getattr("abc", "upper")())              # ABC
+print(hasattr("abc", "removeprefix"))         # True on Python 3.9+
+print("find" in str.__dict__)                 # True
+```
+
+`getattr` lets you pick a method from a string, for example from a config file. `str.__dict__` holds the class's own functions; `inspect.signature` works on some of them, but many built-in methods have no introspectable signature, so use `help()`.
+
 
 ### Method groups covered in these notes
 
@@ -216,13 +237,6 @@ print(S.rindex('o'))     # 15
 print(S.index('k'))      # ValueError: substring not found
 ```
 
-### `find` vs `index`
-
-| Situation                              | Use                                     |
-|----------------------------------------|-----------------------------------------|
-| Missing text is **normal**, you will check | `find()` (check `== -1`)            |
-| Missing text is a **bug** and should stop the program | `index()` (let it raise)  |
-
 ### `count()`
 
 ```python
@@ -233,7 +247,14 @@ print(S.count('l'))         # 2
 print('aaaa'.count('aa'))   # 2   (non-overlapping)
 ```
 
-### Advanced notes
+### `find` vs `index`
+
+| Situation                              | Use                                     |
+|----------------------------------------|-----------------------------------------|
+| Missing text is **normal**, you will check | `find()` (check `== -1`)            |
+| Missing text is a **bug** and should stop the program | `index()` (let it raise)  |
+
+### Gotchas
 
 **1. Danger: `-1` is truthy, `0` is falsy**
 
@@ -253,7 +274,9 @@ if 'h' in S:             # ✅ best when you only need yes/no
     ...
 ```
 
-**2. Find all positions of a substring**
+**2. Negative `start` / `end`** work like slicing: `S.find('o', -5)` searches the last 5 characters (returns `15`).
+
+**Find all positions of a substring**
 
 ```python
 S = 'hello how are you'
@@ -263,7 +286,22 @@ while pos != -1:
     pos = S.find('o', pos + 1)
 ```
 
-**3. Negative `start` / `end`** work like slicing: `S.find('o', -5)` searches the last 5 characters (returns `15`).
+**Overlapping matches** (`count` does not overlap):
+
+```python
+s = 'aaaa'
+print(s.count('aa'))                                        # 2
+print(sum(s.startswith('aa', i) for i in range(len(s))))    # 3
+```
+
+**Empty substring quirks:**
+
+```python
+print('abc'.find(''))      # 0
+print('abc'.count(''))     # 4   (len + 1 positions)
+```
+
+**Performance:** `find`, `index`, `count` and `in` are implemented in C and scan the string once, so they are **O(n)** and far faster than a hand-written Python loop. For patterns (not fixed text) use the `re` module.
 
 ---
 
@@ -307,7 +345,7 @@ print('-42'.zfill(5))      # -0042   (sign stays at the front)
 print('abc'.zfill(6))      # 000abc
 ```
 
-### Intermediate: a neat table
+### A neat table
 
 ```python
 items = [("Pen", 10), ("Notebook", 45), ("Bag", 399)]
@@ -321,7 +359,7 @@ Notebook..   45
 Bag.......  399
 ```
 
-### Advanced: f-string alternative
+### f-string alternative
 
 ```python
 print(f"{'hello':*<11}")     # hello******   (left)
@@ -330,7 +368,22 @@ print(f"{'hello':*^11}")     # ***hello***   (centre)
 print(f"{42:05}")            # 00042
 ```
 
-When the padding is odd (it cannot split equally), `center` puts the extra character on one side.
+When the padding is odd (it cannot split equally), `center` puts the extra character on one side (which side can depend on the width and length).
+
+```python
+print('ab'.center(5, '*'))     # **ab*
+print('ab'.center(6, '*'))     # **ab**
+```
+
+### Dynamic width and Unicode caution
+
+```python
+width = 8
+print(f"{'hi':>{width}}")        # '      hi'   (width from a variable)
+print('日本'.ljust(6, '.'))      # 日本....   (counts characters, not screen columns)
+```
+
+Padding counts **characters**, so wide (CJK) characters and emoji can misalign tables. `zfill` and `ljust` never truncate; to cut text use a slice: `s[:width].ljust(width)`.
 
 ---
 
@@ -363,7 +416,7 @@ print('***hello***'.rstrip('*'))       # ***hello
 print('\n  hi \t'.strip())             # hi
 ```
 
-### Intermediate: `chars` is a SET of characters, not a prefix
+### `chars` is a SET of characters, not a prefix
 
 Python removes **any of those characters**, from the ends, **until it meets a character that is not in the set**.
 
@@ -381,6 +434,27 @@ So `strip('www.')` does **not** mean "remove the text www.". For removing an exa
 name = input("Enter name: ").strip()      # remove accidental spaces
 line = "data,1,2\n"
 print(line.rstrip('\n'))                  # data,1,2
+```
+
+- Default `strip()` removes **Unicode whitespace**, including the non-breaking space, but **not** the zero-width space.
+
+```python
+print(repr('\xa0hi\xa0'.strip()))       # 'hi'
+print(repr('\u200bhi'.strip()))         # '\u200bhi'   (zero-width space stays)
+```
+
+- `strip` returns the **same object** when nothing needs removing (no copy is made).
+- To clean every line of a text block:
+
+```python
+text = "  a \n b  \n"
+print([ln.strip() for ln in text.splitlines()])    # ['a', 'b']
+```
+
+- Remove characters from the **middle** with `replace`, `split`/`join` or `str.translate`:
+
+```python
+print(''.join('a b  c'.split()))     # abc
 ```
 
 ---
@@ -458,7 +532,7 @@ print('a-b-c-d'.split('-', 2))        # ['a', 'b', 'c-d']   at most 2 splits
 
 > 📝 In your notes `s1.spit()` is a typo for `s1.split()`.
 
-**`split()` with no argument vs `split(' ')`**
+### `split()` with no argument vs `split(' ')`
 
 ```python
 t = 'a  b'                     # two spaces
@@ -498,6 +572,36 @@ print(len(words))                     # 3
 print(' '.join(words[::-1]))          # you are how
 print('_'.join(words))                # how_are_you
 ```
+
+### Edge cases
+
+```python
+print(''.split(','))                  # ['']     (one empty string)
+print(''.split())                     # []       (empty list)
+print('a b  c'.split(' ', 1))         # ['a', 'b  c']
+print('  a b  c '.split(None, 1))     # ['a', 'b  c ']   (leading whitespace dropped)
+print('a\nb\n'.split('\n'))           # ['a', 'b', '']
+print('a\nb\n'.splitlines())          # ['a', 'b']
+```
+
+`splitlines()` handles `\r\n` and other line boundaries and does not leave a trailing empty item, so prefer it over `split('\n')` for text.
+
+### Replace several characters at once: `translate`
+
+```python
+table = str.maketrans('aeiou', '*****')
+print('education'.translate(table))        # *d*c*t**n
+print('a-b_c'.translate(str.maketrans('', '', '-_')))   # abc   (third argument deletes)
+```
+
+### Performance of `join`
+
+```python
+parts = (str(i) for i in range(5))      # any iterable, even a generator
+print(','.join(parts))                  # 0,1,2,3,4
+```
+
+`join` computes the total size first and builds the result once, so it is **O(n)**. Repeated `s += piece` can degrade to O(n²) on large inputs. `replace` with `count=-1` (the default) replaces all occurrences; `str.replace` is not regex-aware (use `re.sub` for patterns).
 
 ---
 
@@ -551,6 +655,16 @@ print('hello'.removeprefix('xyz'))                 # hello
 print('abcabc-data'.lstrip('abc'))           # -data      (all of a, b, c removed)
 print('abcabc-data'.removeprefix('abc'))     # abc-data   (exact text removed once)
 ```
+
+### Details and gotchas
+
+```python
+print('hi'.startswith(''))        # True   (empty prefix always matches)
+print('hi'.startswith(()))        # False  (empty tuple matches nothing)
+# 'hi'.startswith(['h'])          # TypeError: the argument must be a str or a TUPLE, not a list
+```
+
+Before Python 3.9, write `s[len(p):] if s.startswith(p) else s`. Never use `s.lstrip(p)` for this job.
 
 ---
 
@@ -608,6 +722,20 @@ print('hello'.rpartition('@'))      # ('', '', 'hello')
 | Splits at               | first (or last) match only    | every match (unless `maxsplit`)  |
 | When separator missing  | `(s, '', '')`                 | `[s]`                            |
 
+### Idioms
+
+```python
+line = 'name = Asha = student'
+key, _, value = line.partition('=')
+print(key.strip(), '|', value.strip())     # name | Asha = student   (only the first '=' splits)
+
+# "head" of text before an optional marker, without an if
+print('report.pdf#page2'.partition('#')[0])     # report.pdf
+print('report.pdf'.partition('#')[0])           # report.pdf
+```
+
+`partition` always returns 3 items, so tuple unpacking never fails, unlike `a, b = s.split('=')`, which raises `ValueError` when the number of parts differs. The separator must be a **non-empty** string (`partition('')` raises `ValueError`).
+
 ---
 
 ## 9. Case Conversion Methods
@@ -629,7 +757,7 @@ print(s.title())          # Python Programming
 print(s.swapcase())       # PYTHON PROGRAMMING
 ```
 
-### Intermediate: case-insensitive comparison
+### Case-insensitive comparison
 
 ```python
 a = 'Python'
@@ -639,7 +767,7 @@ print(a.lower() == b.lower())          # True
 print(a.casefold() == b.casefold())    # True  (best choice)
 ```
 
-### Advanced: `lower()` vs `casefold()`
+### `lower()` vs `casefold()`
 
 ```python
 print('Straße'.lower())       # straße    (ß stays)
@@ -654,7 +782,17 @@ For plain English text both behave the same. `casefold()` matters for internatio
 ```python
 print("they're here".title())      # They'Re Here   (apostrophe confuses title())
 print('hELLO'.capitalize())        # Hello           (rest is made lowercase)
+print('ß'.upper())                 # SS              (the length can change)
 ```
+
+Use `string.capwords` when apostrophes matter:
+
+```python
+import string
+print(string.capwords("they're here"))    # They're Here
+```
+
+For caseless matching, normalise **both** sides with `casefold()`. For accented text, normalise with `unicodedata.normalize('NFC', s)` first, because `'é'` can be one character or `e` plus a combining accent.
 
 ---
 
@@ -751,6 +889,29 @@ else:
     print("Please enter digits only")
 ```
 
+### Gotchas
+
+```python
+print('é'.isalpha())              # True   (letters of any language count)
+print('٣'.isdecimal(), int('٣'))   # True 3 (Arabic-Indic digit: int() accepts it)
+# int('²')                        # ValueError although '²'.isdigit() is True
+print(''.isascii(), ''.isprintable())     # True True   (empty string is True for these two)
+print(''.isalpha(), ''.isdigit(), ''.isspace())   # False False False
+```
+
+- Use `isdecimal()` (not `isdigit()`) before `int()`.
+- All these methods look only at the characters, never at the **meaning**: `'١٢٣'.isdecimal()` is `True`.
+- Check a real Python name: `s.isidentifier() and not keyword.iskeyword(s)`.
+
+```python
+import keyword
+for name in ('total', 'class', '2x'):
+    print(name, name.isidentifier() and not keyword.iskeyword(name))
+# total True
+# class False
+# 2x False
+```
+
 ---
 
 ## 11. Method Chaining and Immutability
@@ -787,6 +948,23 @@ name = name.upper()   # ✅
 print(name)           # ASHA
 ```
 
+Break a long chain over several lines using parentheses:
+
+```python
+raw = '  Hello, World!  '
+clean = (
+    raw.strip()
+       .lower()
+       .replace(',', '')
+       .replace('!', '')
+)
+print(clean)                       # hello world
+```
+
+Each step creates a **new string**, so a very long chain on a huge string copies it many times; for many replacements use one `translate` call or `re.sub`.
+
+Mutable types behave differently: `list.sort()` returns `None`, so `x = lst.sort()` is a bug, whereas `sorted(lst)` returns a new list. `str` methods always return a value, which is what makes chaining possible.
+
 ---
 
 ## 12. Mini Programs
@@ -817,7 +995,7 @@ print(' john SMITH '.strip().title())     # John Smith
 ```python
 file = 'photo.PNG'
 if file.lower().endswith(('.png', '.jpg')):
-    print('image')
+    print('image')      # image
 ```
 
 **5. Zero-padded IDs**
@@ -854,25 +1032,71 @@ has_lower = any(c.islower() for c in pwd)
 print(len(pwd) >= 8 and has_digit and has_upper and has_lower)    # True
 ```
 
+**9. Word frequency**
+
+```python
+from collections import Counter
+
+text = 'the cat and the hat and the bat'
+print(Counter(text.split()).most_common(2))     # [('the', 3), ('and', 2)]
+```
+
+**10. Parse a command with `match` (Python 3.10+)**
+
+```python
+command = 'go north'
+match command.split():
+    case ['go', direction]:
+        print('Going', direction)       # Going north
+    case ['quit']:
+        print('Bye')
+    case _:
+        print('Unknown command')
+```
+
+**11. Parse `key=value` pairs safely**
+
+```python
+config = 'host=localhost;port=8080;debug'
+settings = {}
+for item in config.split(';'):
+    key, sep, value = item.partition('=')
+    settings[key] = value if sep else True
+print(settings)       # {'host': 'localhost', 'port': '8080', 'debug': True}
+```
+
 ---
 
-## 13. Cheat Sheet
+## 13. Quick Cheat Sheet
 
 | Task                              | Method                          | Returns          |
 |-----------------------------------|---------------------------------|------------------|
 | Position of first match           | `find`, `index`                 | int              |
 | Position of last match            | `rfind`, `rindex`               | int              |
 | Number of matches                 | `count`                         | int              |
-| Pad right / left / both / zeros   | `ljust`, `rjust`, `center`, `zfill` | str          |
 | Remove ends                       | `strip`, `lstrip`, `rstrip`     | str              |
 | Substitute text                   | `replace(old, new, count)`      | str              |
-| Break into list                   | `split`, `rsplit`, `splitlines` | list             |
+| Break into list                   | `split`, `splitlines`           | list             |
 | Combine list into string          | `sep.join(iterable)`            | str              |
 | Test beginning / end              | `startswith`, `endswith`        | bool             |
-| Remove exact prefix / suffix      | `removeprefix`, `removesuffix`  | str              |
+| Change case                       | `upper`, `lower`, `title`, `capitalize` | str      |
+
+| Task                              | Method                          | Returns          |
+|-----------------------------------|---------------------------------|------------------|
+| Pad right / left / both / zeros   | `ljust`, `rjust`, `center`, `zfill` | str          |
+| Split from the right              | `rsplit`                        | list             |
 | Split in 3 parts                  | `partition`, `rpartition`       | tuple            |
-| Change case                       | `capitalize`, `upper`, `lower`, `title`, `swapcase`, `casefold` | str |
-| Ask about content                 | `isalpha`, `isdigit`, `isalnum`, `isspace`, `islower`, `isupper`, `istitle`, `isidentifier`, `isprintable`, `isdecimal`, `isnumeric`, `isascii` | bool |
+| Ask about content                 | `isalpha`, `isdigit`, `isalnum`, `isspace`, `islower`, `isupper`, `istitle` | bool |
+| Swap case                         | `swapcase`                      | str              |
+
+| Task                              | Method                          | Returns          |
+|-----------------------------------|---------------------------------|------------------|
+| Remove exact prefix / suffix (3.9+) | `removeprefix`, `removesuffix` | str             |
+| Caseless comparison               | `casefold`                      | str              |
+| Strictest digit test              | `isdecimal`                     | bool             |
+| Other content checks              | `isidentifier`, `isprintable`, `isnumeric`, `isascii` | bool |
+| Multi-character replace / delete  | `translate(str.maketrans(...))` | str              |
+| Several prefixes / suffixes       | `startswith((a, b))`            | bool             |
 
 ---
 
@@ -884,14 +1108,25 @@ print(len(pwd) >= 8 and has_digit and has_upper and has_lower)    # True
 | Forgetting quotes: `replace(-,*,2)`             | `replace('-', '*', 2)`                             |
 | `ljust(11, .*)`                                 | fill character is one quoted character: `'*'`      |
 | Not saving the result: `s.upper()`              | `s = s.upper()`                                    |
+| Expecting `end` index to be included            | `end` is excluded, like slicing                    |
+| `' '.join([1, 2, 3])`                           | `' '.join(map(str, [1, 2, 3]))`                    |
+
+| Mistake                                         | Fix                                                |
+|-------------------------------------------------|----------------------------------------------------|
 | `if s.find('x'):` to test presence              | `if 'x' in s:` or `if s.find('x') != -1:`          |
 | Using `index()` on text that may be missing     | use `find()` or `in`                               |
-| Expecting `strip('abc')` to remove the text `abc` only | it removes any of the characters a, b, c from the ends |
-| Expecting `end` index to be included            | `end` is excluded, like slicing                    |
 | Confusing `join`: `s1.join(s2)`                 | the string **before the dot** is the separator     |
-| `' '.join([1, 2, 3])`                           | `' '.join(map(str, [1, 2, 3]))`                    |
-| `'12.5'.isdigit()` to detect numbers            | use `try: float(s)`                                |
 | Case-sensitive search misses: `find('How')`     | `s.lower().find('how')`                            |
+| `split(' ')` on messy spacing                   | `split()` with no argument                         |
+
+| Mistake                                         | Fix                                                |
+|-------------------------------------------------|----------------------------------------------------|
+| Expecting `strip('abc')` to remove the text `abc` only | it removes any of the characters a, b, c from the ends |
+| `'12.5'.isdigit()` to detect numbers            | use `try: float(s)`                                |
+| `int(s)` after only `isdigit()`                 | use `isdecimal()` (`'²'.isdigit()` is `True`)      |
+| `startswith([...])` with a list                 | pass a **tuple**                                   |
+| `lower()` for international caseless compare    | use `casefold()`                                   |
+| Using `title()` with apostrophes                | `string.capwords()`                                |
 
 ---
 
@@ -912,36 +1147,30 @@ print(S.rfind('o'))
 print(S.count('o'))
 
 # 4
+print('42'.zfill(5), 'hello'.center(11, '*'), 'Hello'.swapcase())
+```
+
+```python
+# 5
 print('a-b-c-d'.replace('-', '', 2))
 
-# 5
+# 6
 print('-'.join('abc'))
 
-# 6
+# 7
 print('a-b-c-d'.rsplit('-', 1))
 
-# 7
-print('user@mail.com'.partition('@')[0])
-
 # 8
+print('user@mail.com'.partition('@')[0])
 print('  hi  '.strip() + '!')
+```
 
+```python
 # 9
-print('42'.zfill(5))
-
-# 10
-print('Hello'.swapcase())
-
-# 11
 print('\u00b2'.isdigit(), '\u00b2'.isdecimal())
-
-# 12
 print('hello world'.title().istitle())
 
-# 13
-print('hello'.center(11, '*'))
-
-# 14
+# 10
 print('abc'.index('z'))
 ```
 
@@ -951,17 +1180,13 @@ print('abc'.index('z'))
 1. `7`
 2. `15`
 3. `3`
-4. `abc-d` (the first two `-` are removed)
-5. `a-b-c`
-6. `['a-b-c', 'd']`
-7. `user`
-8. `hi!`
-9. `00042`
-10. `hELLO`
-11. `True False`
-12. `True`
-13. `***hello***`
-14. `ValueError: substring not found`
+4. `00042 ***hello*** hELLO`
+5. `abc-d` (the first two `-` are removed)
+6. `a-b-c`
+7. `['a-b-c', 'd']`
+8. `user`, then `hi!`
+9. `True False`, then `True`
+10. `ValueError: substring not found`
 
 </details>
 

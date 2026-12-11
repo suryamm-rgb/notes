@@ -1,5 +1,7 @@
 # Python Regular Expressions (`re` module)
-### Beginner → Advanced Notes
+### Concepts explained step by step, from the basics to advanced
+
+Every topic section below follows the same path: **Beginner level → Intermediate level → Advanced level**.
 
 ---
 
@@ -15,16 +17,14 @@
 9. [Greedy vs Lazy Matching](#9-greedy-vs-lazy-matching)
 10. [Flags](#10-flags)
 11. [Advanced: Lookaround and Backreferences](#11-advanced-lookaround-and-backreferences)
-12. [Mini Programs](#12-mini-programs)
-13. [Cheat Sheet](#13-cheat-sheet)
-14. [Common Mistakes](#14-common-mistakes)
-15. [Practice Questions](#15-practice-questions)
+- [Mini Programs](#mini-programs)
+- [Quick Cheat Sheet](#quick-cheat-sheet)
+- [Common Mistakes](#common-mistakes)
+- [Practice Questions](#practice-questions)
 
 ---
 
 ## 1. What is Pattern Matching?
-
-### Beginner level
 
 A **regular expression (regex)** is a **pattern** that describes the *shape* of a piece of text, instead of the exact text.
 
@@ -62,11 +62,30 @@ print(words[:5])                     # ['eeee', 'eeei', 'eeem', 'eeet', 'eeie']
 
 The real words `item`, `emit`, `mite`, `time` are four of those 256 strings.
 
+**Regex is not always the right tool.** For plain-text questions, ordinary string methods are shorter and faster:
+
+| Task                         | Prefer                          | Regex only if you need a pattern |
+|------------------------------|---------------------------------|----------------------------------|
+| does it contain `'abc'`?     | `'abc' in s`                    | `re.search(r'a.c', s)`           |
+| starts / ends with           | `s.startswith('http')`, `s.endswith('.com')` | `re.match(r'https?', s)` |
+| split on one separator       | `s.split(',')`                  | `re.split(r'[,;\s]+', s)`        |
+| replace a fixed text         | `s.replace('a', 'b')`           | `re.sub(r'\s+', ' ', s)`         |
+
+```python
+s = 'report.pdf'
+print(s.endswith('.pdf'))              # True   (no regex needed)
+print('a,b;c'.split(','))              # ['a', 'b;c']   (only one separator; regex handles several)
+```
+
+**Match vs validate vs extract:** the same pattern answers three different questions, and each needs a different function: *is the whole string valid?* (`fullmatch`), *is there one occurrence?* (`search`), *give me every occurrence* (`findall` / `finditer`).
+
+- Python's `re` is a **backtracking engine**: it tries choices left to right and goes back when a choice fails. That makes it expressive (lookaround, backreferences) but means some patterns can be very slow (see *Catastrophic backtracking* in section 11).
+- A "regular" expression in the strict theory sense has no memory, so it cannot match **balanced nesting** such as `((a)(b))`. Do not parse HTML, JSON or programming languages with regex; use a real parser (`html.parser`, `json`, `ast`).
+- Different languages have different regex **flavours**. Python uses `(?P<name>...)` for named groups, while JavaScript uses `(?<name>...)`. Use `(?P<name>...)` in Python. The third-party `regex` package adds more features (variable-width lookbehind, Unicode properties like `\p{L}`).
+
 ---
 
 ## 2. The re Module
-
-### Beginner level
 
 A **module** is a ready-made **library** (a file of code) that you **import**. Regular expressions live in the built-in module **`re`**.
 
@@ -89,17 +108,47 @@ from re import *            # import everything (not recommended)
 Prefix the pattern with **`r`** so backslashes reach the regex engine untouched.
 
 ```python
-re.search(r'\d+', 'abc 123')       # ✅ raw string
-re.search('\d+', 'abc 123')         # ⚠️ works, but gives a SyntaxWarning (invalid escape sequence)
-re.search('\bcat\b', 'a cat')       # ❌ '\b' is a BACKSPACE character in a normal string
-re.search(r'\bcat\b', 'a cat')      # ✅ '\b' means "word boundary"
+re.search(r'\d+', 'abc 123')       # ✅ raw string          -> <re.Match object; span=(4, 7), match='123'>
+re.search('\d+', 'abc 123')         # ⚠️ same match, but a warning (DeprecationWarning, SyntaxWarning in Python 3.12+)
+re.search('\bcat\b', 'a cat')       # ❌ '\b' is a BACKSPACE character in a normal string -> None
+re.search(r'\bcat\b', 'a cat')      # ✅ '\b' means "word boundary" -> <re.Match object; span=(2, 5), match='cat'>
+```
+
+**Invalid patterns raise `re.error`.** Catch it when the pattern comes from a user.
+
+```python
+try:
+    re.compile('(')
+except re.error as e:
+    print(e)           # missing ), unterminated subpattern at position 0
+    print(e.msg, e.pos)  # missing ), unterminated subpattern 0
+```
+
+Other common messages: `re.compile('*a')` gives `nothing to repeat at position 0`, and `re.compile('[a-')` gives `unterminated character set at position 0`.
+
+**Use `re.escape()` when the user's text must be taken literally** (so a user typing `a.b` does not get a wildcard):
+
+```python
+user_text = 'a.b'
+print(re.findall(re.escape(user_text), 'a.b axb'))    # ['a.b']
+print(re.findall(user_text, 'a.b axb'))               # ['a.b', 'axb']   (the dot became a wildcard)
+```
+
+- **The module keeps a cache** of recently compiled patterns (a few hundred), so calling `re.search(pattern, s)` repeatedly does not recompile every time. `re.purge()` empties the cache.
+- **Flags are an `IntFlag` enum** (`re.RegexFlag`), which is why they combine with `|` and print like `re.IGNORECASE`. Python 3.11 adds `re.NOFLAG` (value `0`).
+- **Python 3.11 added atomic groups `(?>...)` and possessive quantifiers** (`a*+`, `a++`, `a?+`) to control backtracking (section 4 and section 9).
+- `re.DEBUG` prints the parsed form of a pattern, which helps when a pattern does not behave as expected:
+
+```python
+re.compile(r'a+b', re.DEBUG)
+# prints the parse tree, for example: MAX_REPEAT 1 MAXREPEAT / LITERAL 97 / LITERAL 98
 ```
 
 ---
 
 ## 3. Functions of the re Module
 
-### Overview
+#### Overview
 
 | Function                                      | Purpose                                          | Returns                          |
 |-----------------------------------------------|--------------------------------------------------|----------------------------------|
@@ -227,12 +276,6 @@ Using groups in the replacement (`\1`, `\2`):
 print(re.sub(r'(\w+)@(\w+)', r'\2 at \1', 'rossum@gmail'))    # gmail at rossum
 ```
 
-Using a function as the replacement (Advanced):
-
-```python
-print(re.sub(r'\d+', lambda m: str(int(m.group()) * 2), 'a1b22'))   # a2b44
-```
-
 ### `escape()`: treat text literally
 
 ```python
@@ -250,6 +293,59 @@ print(pat.sub('#', 'a1b22'))        # a#b#
 ```
 
 A compiled **Pattern object** has the same methods (`match`, `fullmatch`, `search`, `findall`, `finditer`, `split`, `sub`) **without** the pattern argument. Benefits: cleaner code, one place to keep the pattern, and slightly faster in big loops. (Python also caches recently used patterns, so the speed gain is small.)
+
+**Function as the replacement.** `sub()` calls it with each Match object and uses the returned string:
+
+```python
+print(re.sub(r'\d+', lambda m: str(int(m.group()) * 2), 'a1b22'))   # a2b44
+```
+
+**Named and whole-match references in the replacement:** `\g<name>`, `\g<1>` and `\g<0>` (the whole match). Use `\g<1>` when a digit follows the reference (`\10` would mean group 10).
+
+```python
+print(re.sub(r'(?P<w>\w+)', r'<\g<w>>', 'hi yo'))     # <hi> <yo>
+print(re.sub(r'(\w+)', r'\g<0>!', 'hi yo'))            # hi! yo!
+```
+
+**`split()` keeps the separators if the pattern has a capturing group:**
+
+```python
+print(re.split(r',', 'a,b,'))      # ['a', 'b', '']      (a trailing separator gives an empty string)
+print(re.split(r'(,)', 'a,b'))     # ['a', ',', 'b']
+```
+
+**Empty matches** (Python 3.7+): a pattern that can match nothing also matches *between* characters.
+
+```python
+print(re.findall('a*', 'baac'))        # ['', 'aa', '', '']
+print(re.sub('x*', '-', 'abxd'))       # -a-b--d-
+```
+
+**More Match and Pattern details:**
+
+```python
+m = re.search(r'(\d+)-(\d+)', 'tel 555-1234')
+print(m.group(1, 2))              # ('555', '1234')
+print(m.lastindex)                # 2        (number of the last matched group)
+print(m.span(2), m.start(1))      # (8, 12) 4
+print(m.expand(r'\2-\1'))         # 1234-555
+
+pat = re.compile(r'(?P<a>\d)(\w)', re.I)
+print(pat.pattern)                # (?P<a>\d)(\w)
+print(pat.flags)                  # 34       (re.I = 2 plus the default re.UNICODE = 32)
+print(pat.groups, pat.groupindex) # 2 {'a': 1}
+```
+
+**`pos` and `endpos` (compiled patterns only)** limit the part of the string that is searched. `^` still means the real start of the string, not `pos`:
+
+```python
+pat = re.compile('b')
+print(pat.search('abcb', 2))          # <re.Match object; span=(3, 4), match='b'>
+print(pat.match('ab', 1))             # <re.Match object; span=(1, 2), match='b'>
+print(re.compile('^b').search('ab', 1))   # None
+```
+
+**Performance:** `finditer()` and a compiled pattern's `match()` are lazy and avoid building big lists; prefer `finditer()` for very large texts. In very hot loops hold on to the compiled pattern in a variable instead of re-looking it up in the cache.
 
 ---
 
@@ -377,6 +473,41 @@ print(re.findall('[abc]+', '123 abc 987 bbcc@cbac'))
 | `a{3}`     | `aaa`                            | `aa`, `aaaa`             |
 | `a{2,4}`   | `aa`, `aaa`, `aaaa`              | `a`, `aaaaa`             |
 | `a{2,}`    | `aa`, `aaa`, `aaaa...`           | `a`                      |
+
+**No spaces inside `{m,n}`.** With a space, Python treats the braces as **plain text**:
+
+```python
+print(re.fullmatch('a{2,3}', 'aaa'))     # <re.Match object; span=(0, 3), match='aaa'>
+print(re.fullmatch('a{2, 3}', 'aaa'))    # None   (the pattern now means the literal text "a{2, 3}")
+```
+
+**A repeated group remembers only its last repetition:**
+
+```python
+m = re.fullmatch(r'(\d)+', '123')
+print(m.group())      # 123
+print(m.group(1))     # 3     (only the last digit is kept)
+```
+
+**Quantifiers can match nothing**, so `findall` may return empty strings:
+
+```python
+print(re.findall('a*', 'baac'))    # ['', 'aa', '', '']
+print(re.findall('a+', 'baac'))    # ['aa']
+```
+
+- **Greedy by default:** every quantifier above first tries to take as much as it can, then gives characters back if the rest of the pattern fails. This giving back is **backtracking** (see section 9).
+- **Possessive quantifiers** (`*+`, `++`, `?+`, `{m,n}+`) and **atomic groups** `(?>...)` (Python 3.11+) never give characters back. They make failing matches fast and avoid catastrophic backtracking:
+
+```python
+# Python 3.11+
+print(re.fullmatch(r'a++b', 'aaab'))      # <re.Match object; span=(0, 4), match='aaab'>
+print(re.fullmatch(r'a++a', 'aaa'))       # None   (a++ keeps every 'a', nothing is left for the last 'a')
+```
+
+- **Nested quantifiers** such as `(a+)+` or `(a*)*` multiply the work and are the classic cause of ReDoS (section 11).
+- **Anchors cannot be repeated:** `^*` and `\b*` raise `re.error: nothing to repeat`.
+- **Bounds:** for `{m,n}`, `m` must be `<=` `n`, otherwise Python raises `re.error: min repeat greater than max repeat`.
 
 ---
 
@@ -510,6 +641,36 @@ re.fullmatch('gr(a|e)y', 'gray')      # ✅
 re.fullmatch('gr(a|e)y', 'grey')      # ✅
 ```
 
+**Where to put `-`, `^` and `]` inside a set.** Put `-` first or last (or escape it), `^` anywhere except first, and `]` first (or escape it):
+
+```python
+print(re.findall(r'[-az]', 'a-z'))     # ['a', '-', 'z']   ('-' first = literal)
+print(re.findall(r'[a\-z]', 'a-z'))    # ['a', '-', 'z']   (escaped)
+print(re.findall(r'[]a]', ']a'))       # [']', 'a']        (']' first = literal)
+print(re.findall(r'[a^]', 'a^b'))      # ['a', '^']        ('^' not first = literal)
+```
+
+**Shorthands work inside a set:** `[\d.]` means "a digit or a dot".
+
+```python
+print(re.findall(r'[\d.]+', 'v1.2 and 3.45'))    # ['1.2', '3.45']
+```
+
+**`$` matches before a trailing newline too**, and `^`/`$` can work per line with `re.M` (section 10).
+
+**Alternation takes the first branch that works, not the longest.** Put longer alternatives first:
+
+```python
+print(re.findall('a|ab', 'ab'))    # ['a']
+print(re.findall('ab|a', 'ab'))    # ['ab']
+```
+
+- **`.` and new lines:** `.` skips `\n` only; other separators such as `\r` are matched. With `re.S`, `.` matches everything.
+- **Set operations are reserved.** A nested bracket like `[[a]` raises a `FutureWarning: Possible nested set`, because future versions may support set operations (`&&`, `--`, `~~`, `||`). Escape a literal `[` as `\[`.
+- **Empty alternatives are legal:** `r'colou?r'` can also be written `r'colo(u|)r'`. An empty branch matches the empty string.
+- **Performance:** a character set `[abc]` is faster than the alternation `(a|b|c)`, and `[^,]*` is faster and safer than `.*?,`. Use alternation only for multi-character choices (`cat|dog`).
+- **Literal check:** if the pattern has no special characters, `re` still compiles it (`re.search('abc', s)`); `'abc' in s` is simpler and faster.
+
 ---
 
 ## 6. Sequences (Escape Sequences)
@@ -561,14 +722,37 @@ print(bool(re.search(r'com\Z', 'a.com\n')))    # False  (\Z is the strict end)
 
 > ⚠️ Use capital **`\Z`**. Older Python versions raise an error for lowercase `\z` (newer versions accept it as a synonym), so `\Z` is the safe choice. In your email pattern use `\Z` (or just use `fullmatch`).
 
-### Unicode note
-
-For normal text (`str`) patterns, `\d`, `\w`, `\s` also match **non-English** digits and letters (like `٣` or `अ`). Add `re.ASCII` to restrict them to ASCII:
+**Unicode note.** For normal text (`str`) patterns, `\d`, `\w`, `\s` also match **non-English** digits and letters (like `٣` or `अ`). Add `re.ASCII` to restrict them to ASCII:
 
 ```python
-print(bool(re.fullmatch(r'\w+', 'नमस्ते')))               # True
-print(bool(re.fullmatch(r'\w+', 'नमस्ते', re.ASCII)))     # False
+print(bool(re.fullmatch(r'\w+', 'अआइ')))               # True
+print(bool(re.fullmatch(r'\w+', 'अआइ', re.ASCII)))     # False
+print(bool(re.fullmatch(r'\w+', 'café')))               # True
+print(bool(re.fullmatch(r'\w+', 'café', re.ASCII)))     # False
 ```
+
+> ⚠️ `\w` matches Unicode **letters and digits**, but not combining marks. A Hindi word with a virama or vowel sign (such as `नमस्ते`) is split into pieces: `re.findall(r'\w+', 'नमस्ते')` gives `['नमस', 'त']`. For such text, use a character range or the third-party `regex` module.
+
+**`\d` accepts other scripts' digits**, and `int()` understands them, but data validation often wants ASCII digits only:
+
+```python
+print(re.findall(r'\d', '٣4'))          # ['٣', '4']
+print(re.findall(r'\d', '٣4', re.A))    # ['4']        (re.A, or write [0-9])
+print(int('٣'))                         # 3
+```
+
+**`\s` includes the non-breaking space** `\xa0` for `str` patterns (not with `re.A`):
+
+```python
+print(re.findall(r'\s', 'a\xa0b'))          # ['\xa0']
+print(re.findall(r'\s', 'a\xa0b', re.A))    # []
+```
+
+**Special cases:**
+
+- Inside a set, **`\b` means backspace**, not word boundary: `re.findall(r'[\b]', 'a\bb')` gives `['\x08']`.
+- `\1` to `\99` are **backreferences** outside a set (see section 11); a leading `0` or three octal digits mean an octal character.
+- `\b`, `\B`, `\A`, `\Z` are **zero-width**: they match a position, not a character, so they never consume text.
 
 ---
 
@@ -697,6 +881,51 @@ for s in ['my.id1@gmail.com', 'a@x.co.in', 'bad@', '@bad.com', 'no at.com']:
 | Only letters         | `r'[A-Za-z]+'`                         | `Hello`           |
 | URL start            | `r'https?://\S+'`                      | `https://a.com/x` |
 
+**Build big patterns from small named pieces** with f-strings (double the braces that must stay literal, such as `{{3}}`):
+
+```python
+octet = r'(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)'      # 0 to 255
+ipv4 = rf'{octet}(?:\.{octet}){{3}}'
+
+for s in ['192.168.1.255', '256.1.1.1', '1.2.3']:
+    print(s, bool(re.fullmatch(ipv4, s)))
+# 192.168.1.255 True
+# 256.1.1.1 False
+# 1.2.3 False
+```
+
+**Format check first, meaning check second.** Let regex check the shape and let a real parser check the meaning:
+
+```python
+from datetime import datetime
+
+def valid_date(text):
+    if not re.fullmatch(r'\d{2}/\d{2}/\d{4}', text):    # shape
+        return False
+    try:
+        datetime.strptime(text, '%d/%m/%Y')              # meaning (days per month, leap years)
+        return True
+    except ValueError:
+        return False
+
+print(valid_date('31/02/2024'))    # False
+print(valid_date('29/02/2024'))    # True
+```
+
+**Compile validators once, with `re.VERBOSE`, and keep them as constants:**
+
+```python
+USERNAME = re.compile(r"""
+    [a-z]          # must start with a lowercase letter
+    [a-z0-9_]{2,15}  # then 2 to 15 letters, digits or underscores
+""", re.VERBOSE)
+
+print(bool(USERNAME.fullmatch('asha_01')))    # True
+print(bool(USERNAME.fullmatch('1asha')))      # False
+```
+
+**Security:** never trust a regex alone for passwords, emails or file paths. Limit the input length first, and avoid nested quantifiers on user input (see *Catastrophic backtracking*).
+
 ---
 
 ## 8. Groups and Alternation
@@ -746,6 +975,46 @@ print(re.findall(r'(\w+)@(\w+)\.com', 'a@x.com b@y.com'))
 # [('a', 'x'), ('b', 'y')]
 ```
 
+**Group numbers follow the opening bracket, left to right, outer before inner:**
+
+```python
+print(re.fullmatch(r'((a)(b))', 'ab').groups())     # ('ab', 'a', 'b')
+```
+
+**A group that did not take part gives `None`** (not an empty string). `groups(default=...)` replaces `None`:
+
+```python
+m = re.fullmatch(r'(\d+)(-(\d+))?', '5')
+print(m.group(3))                   # None
+print(m.groups())                   # ('5', None, None)
+print(m.groups(default='0'))        # ('5', '0', '0')
+```
+
+**Named backreference `(?P=name)`** and **conditional pattern `(?(id)yes|no)`:**
+
+```python
+print(re.search(r'(?P<q>["\']).*?(?P=q)', "say 'hi' ok").group())    # 'hi'
+
+pat = re.compile(r'^(<)?\w+(?(1)>)$')    # a closing > is required only if an opening < was matched
+print(bool(pat.match('<a>')), bool(pat.match('a')), bool(pat.match('<a')))   # True True False
+```
+
+**Scoped inline flags** apply to part of the pattern only (Python 3.6+):
+
+```python
+print(re.fullmatch(r'a(?i:b)c', 'aBc'))     # <re.Match object; span=(0, 3), match='aBc'>
+print(re.fullmatch(r'a(?i:b)c', 'aBC'))     # None   (only the b ignores case)
+```
+
+**Which branch matched:** `m.lastgroup` (name) and `m.lastindex` (number):
+
+```python
+m = re.match(r'(?P<x>a)|(?P<y>b)', 'b')
+print(m.lastgroup, m.lastindex)     # y 2
+```
+
+**Cost:** capturing stores text for every group. If you do not need the text, use `(?:...)`; it is slightly faster and keeps `findall()` results simple.
+
 ---
 
 ## 9. Greedy vs Lazy Matching
@@ -765,6 +1034,34 @@ print(re.findall(r'<.+>', text))       # ['<a><b>']       greedy: one big match
 print(re.findall(r'<.+?>', text))      # ['<a>', '<b>']   lazy: smallest matches
 print(re.findall(r'<[^>]+>', text))    # ['<a>', '<b>']   negated set (often the best choice)
 ```
+
+**Extracting quoted text** is the classic use of a lazy quantifier:
+
+```python
+s = 'say "hi" and "bye"'
+print(re.findall(r'".*"', s))        # ['"hi" and "bye"']    greedy: from the first quote to the LAST quote
+print(re.findall(r'".*?"', s))       # ['"hi"', '"bye"']
+print(re.findall(r'"(.*?)"', s))     # ['hi', 'bye']         with a group: only the text inside
+```
+
+**`.` stops at a new line**, so for text spanning lines add `re.S`:
+
+```python
+html = '<b>x\ny</b>'
+print(re.findall(r'<b>.*?</b>', html))          # []
+print(re.findall(r'<b>.*?</b>', html, re.S))    # ['<b>x\ny</b>']
+```
+
+- **How it works:** a greedy quantifier grabs as much as possible and then **backtracks** (gives characters back one at a time) until the rest of the pattern matches. A lazy quantifier does the opposite: it takes one character and **expands** only when the rest fails.
+- **Lazy is not always faster.** `".*?"` may still try many positions. A **negated set** is usually both faster and clearer, because it cannot run past the closing character: `"[^"]*"`.
+- **A lazy quantifier still obeys the rest of the pattern:** it grows only as far as needed for the whole pattern to match.
+
+```python
+print(re.match(r'a.*?c', 'abcabc').group())     # abc      (shortest that ends in c)
+print(re.match(r'a.*c', 'abcabc').group())      # abcabc   (longest that ends in c)
+```
+
+- **Atomic and possessive forms (Python 3.11+)** remove backtracking completely: `".*+"` would never match anything useful here because `.*+` swallows the closing quote and refuses to give it back.
 
 ---
 
@@ -789,7 +1086,7 @@ print(re.findall(r'^\w+', 'one\ntwo\nthree', re.M))    # ['one', 'two', 'three']
 
 print(re.fullmatch('a.b', 'a\nb', re.S) is not None)   # True
 
-print(re.findall('abc', 'ABC abc', re.I | re.M))       # combining flags
+print(re.findall('abc', 'ABC abc', re.I | re.M))       # ['ABC', 'abc']   combining flags
 ```
 
 ### Verbose patterns (readable regex)
@@ -806,7 +1103,35 @@ pattern = re.compile(r"""
 print(pattern.fullmatch('31/12/1970').groups())    # ('31', '12', '1970')
 ```
 
-Inline flag: `(?i)python` is the same as using `re.I`.
+In verbose mode, whitespace in the pattern is ignored. To match a **real space** write `\ ` or `[ ]`, and to match a real `#` write `\#`:
+
+```python
+pat = re.compile(r'\d+ \  \d+', re.X)     # digits, a real space, digits
+print(pat.fullmatch('1 2'))               # <re.Match object; span=(0, 3), match='1 2'>
+```
+
+Inline flag: `(?i)python` is the same as using `re.I`. Put it at the **start** of the pattern (in newer Python it must be at the start; elsewhere it is an error).
+
+```python
+print(re.fullmatch(r'(?i)python', 'PyThOn'))    # <re.Match object; span=(0, 6), match='PyThOn'>
+print(re.findall(r'(?m)^\w', 'one\ntwo'))       # ['o', 't']
+```
+
+- **Flag values are integers** that you combine with `|`: `re.I` = 2, `re.M` = 8, `re.S` = 16, `re.X` = 64, `re.A` = 256. `pat.flags` shows the final value (it also includes `re.UNICODE` = 32 for `str` patterns).
+- **The positional-argument trap.** In `sub()` and `split()` the third/fourth positional parameter is the **count** (`maxsplit`), not the flags. Always pass `flags=` as a keyword:
+
+```python
+print(re.sub('a', 'X', 'aAaA', re.I))          # XAXA   (re.I == 2 was taken as count=2!)
+print(re.sub('a', 'X', 'aAaA', flags=re.I))    # XXXX
+print(re.split(',', 'a,b,c,d', re.I))          # ['a', 'b', 'c,d']   (maxsplit=2)
+```
+
+(Passing them positionally is deprecated since Python 3.13.)
+
+- **`re.M` and `$`:** with `re.M`, `$` matches before every newline, while `\Z` still means the real end.
+- **`re.L` (`re.LOCALE`)** works only for `bytes` patterns and is rarely a good idea. Prefer Unicode matching.
+- **Scoped flags:** `(?i:abc)` applies to the group only, and `(?-i:abc)` turns a flag off inside a larger case-insensitive pattern.
+- **`re.A` plus `re.I`:** with `re.A`, case folding is ASCII only.
 
 ---
 
@@ -827,20 +1152,46 @@ print(re.findall(r'(?<=\$)\d+', 'cost $50 and $7'))            # ['50', '7']
 print(re.findall(r'\b\d+\b(?! euros)', '10 dollars 20 euros')) # ['10']
 ```
 
-Password rule with several lookaheads (each one checks a requirement at the start):
+A lookaround checks the surroundings but **is not part of the match**: in the first example only `10` is returned, not `10 dollars`.
+
+**Password rule with several lookaheads** (each one checks a requirement at the start):
 
 ```python
 # at least one digit AND at least one uppercase AND length 8+
 print(bool(re.fullmatch(r'(?=.*\d)(?=.*[A-Z]).{8,}', 'Hello1234')))   # True
 ```
 
-### Backreferences: reuse a captured group
-
-`\1` means "the same text that group 1 matched".
+**Backreferences: reuse a captured group.** `\1` means "the same text that group 1 matched".
 
 ```python
 print(re.search(r'(\w)\1', 'hello').group())              # 'll'   (a doubled letter)
 print(re.findall(r'\b(\w+) \1\b', 'this is is a test test'))   # ['is', 'test']  (repeated words)
+```
+
+**Insert thousands separators** by combining lookahead with a repeated group:
+
+```python
+print(re.sub(r'(?<=\d)(?=(?:\d{3})+$)', ',', '1234567'))     # 1,234,567
+```
+
+**Lookbehind must have a fixed width.** `(?<=a+)b` is an error, and so is a lookbehind whose alternatives differ in length. Split it into several lookbehinds instead:
+
+```python
+re.compile(r'(?<=a+)b')                           # re.error: look-behind requires fixed-width pattern
+print(re.findall(r'(?:(?<=ab)|(?<=c))d', 'abd cd xd'))   # ['d', 'd']
+```
+
+**Lookahead can return overlapping matches** because it does not consume characters:
+
+```python
+print(re.findall(r'(?=(\w\w))', 'abc'))        # ['ab', 'bc']
+print(re.findall(r'\w\w', 'abc'))              # ['ab']
+```
+
+**Digits not part of a longer number** (negative lookaround on both sides):
+
+```python
+print(re.findall(r'(?<!\d)\d{3}(?!\d)', '12 345 6789'))    # ['345']
 ```
 
 ### Performance warning (catastrophic backtracking)
@@ -848,13 +1199,26 @@ print(re.findall(r'\b(\w+) \1\b', 'this is is a test test'))   # ['is', 'test'] 
 Patterns with nested quantifiers such as `(a+)+$` can take an enormous time on certain inputs (for example `'aaaaaaaaaaaaaaaaaaaaaaaa!'`). This is called **ReDoS**. For user-supplied input:
 - avoid nested repeats on overlapping sets,
 - limit the input length,
-- prefer specific sets (`[^,]+`) over `.*`.
+- prefer specific sets (`[^,]+`) over `.*`,
+- use possessive quantifiers or atomic groups on Python 3.11+, or rewrite the pattern so each character can be matched in only one way.
+
+```python
+import re, time
+
+start = time.perf_counter()
+re.match(r'(a+)+$', 'a' * 24 + '!')        # no match, but the engine tries about 2**24 ways
+print(time.perf_counter() - start > 0.1)    # True on most machines (each extra 'a' roughly doubles the time)
+```
+
+Python's `re` has **no built-in timeout**. For untrusted patterns or inputs use a length limit, a separate process, or the third-party `regex` module (which supports a `timeout=` argument).
 
 ---
 
-## 12. Mini Programs
+## Mini Programs
 
-**1. Extract all email addresses**
+Each program is tagged with the level it needs.
+
+**1. Extract all email addresses** *(Beginner)*
 
 ```python
 text = 'Contact a.b@x.com or support@site.org today'
@@ -862,26 +1226,26 @@ print(re.findall(r'[\w.+-]+@[\w-]+(?:\.[\w-]+)+', text))
 # ['a.b@x.com', 'support@site.org']
 ```
 
-**2. Extract numbers (including decimals)**
+**2. Extract numbers (including decimals)** *(Beginner)*
 
 ```python
 print(re.findall(r'\d+(?:\.\d+)?', 'Price 45.50 and 3 items, 7.25'))
 # ['45.50', '3', '7.25']
 ```
 
-**3. Remove special characters**
+**3. Remove special characters** *(Beginner)*
 
 ```python
 print(re.sub(r'[^A-Za-z0-9 ]+', '', 'Hello, World! 123.'))   # Hello World 123
 ```
 
-**4. Normalise spaces**
+**4. Normalise spaces** *(Beginner)*
 
 ```python
 print(re.sub(r'\s+', ' ', '  too    many \n spaces  ').strip())   # too many spaces
 ```
 
-**5. Word frequency**
+**5. Word frequency** *(Intermediate)*
 
 ```python
 from collections import Counter
@@ -891,13 +1255,13 @@ words = re.findall(r'\w+', text.lower())
 print(Counter(words).most_common(2))     # [('the', 3), ('and', 2)]
 ```
 
-**6. Mask a phone number**
+**6. Mask a phone number** *(Intermediate)*
 
 ```python
 print(re.sub(r'\d(?=\d{4})', '*', '9876543210'))     # ******3210
 ```
 
-**7. Parse a log line using named groups**
+**7. Parse a log line using named groups** *(Intermediate)*
 
 ```python
 line = '2024-05-17 ERROR Disk full'
@@ -906,7 +1270,7 @@ print(m.groupdict())
 # {'date': '2024-05-17', 'level': 'ERROR', 'msg': 'Disk full'}
 ```
 
-**8. Validate several inputs**
+**8. Validate several inputs** *(Intermediate)*
 
 ```python
 checks = {
@@ -916,17 +1280,32 @@ checks = {
 }
 for label, (pattern, value) in checks.items():
     print(label, bool(re.fullmatch(pattern, value)))
+# PIN True
+# Mobile True
+# Time True
 ```
 
-**9. camelCase to snake_case (advanced)**
+**9. camelCase to snake_case** *(Advanced)*
 
 ```python
 print(re.sub(r'(?<!^)(?=[A-Z])', '_', 'camelCaseString').lower())    # camel_case_string
 ```
 
+**10. snake_case to camelCase** *(Advanced)*
+
+```python
+print(re.sub(r'_([a-z])', lambda m: m.group(1).upper(), 'snake_case_name'))    # snakeCaseName
+```
+
+**11. Add thousands separators** *(Advanced)*
+
+```python
+print(re.sub(r'(?<=\d)(?=(?:\d{3})+$)', ',', '1234567'))    # 1,234,567
+```
+
 ---
 
-## 13. Cheat Sheet
+## Quick Cheat Sheet
 
 ```text
 FUNCTIONS    match (start)   fullmatch (whole)   search (anywhere)   findall (list)
@@ -941,16 +1320,21 @@ SPECIAL      [abc] set   [a-z] range   [^abc] not in set   . any char (not \n)
 SEQUENCES    \d digit   \D non-digit   \w word [a-zA-Z0-9_]   \W non-word
              \s space   \S non-space   \b word boundary        \A start   \Z end
 
-GROUPS       (...) capture   (?:...) no capture   (?P<name>...) named
-LOOKAROUND   (?=...) (?!...) (?<=...) (?<!...)
-FLAGS        re.I  re.M  re.S  re.X  re.A
+GROUPS       (...) capture   (?:...) no capture   (?P<name>...) named   (?P=name) \1 backrefs
+LOOKAROUND   (?=...) (?!...) (?<=...) (?<!...)      lookbehind must be fixed width
+FLAGS        re.I  re.M  re.S  re.X  re.A      combine with |      pass as flags=re.I
+INLINE       (?i) at the start     (?i:...) scoped     (?x) verbose
+3.11+        possessive  a*+  a++  a?+      atomic group  (?>...)
+
+MATCH OBJ    m.group()  m.group(1)  m.groups()  m.groupdict()  m.span()  m.start()  m.end()
+REPLACE      sub(p, r'\2 \1', s)    sub(p, r'\g<name>', s)    sub(p, lambda m: ..., s)
 
 ALWAYS       use raw strings: r'\d+'     test with: if re.fullmatch(...):
 ```
 
 ---
 
-## 14. Common Mistakes
+## Common Mistakes
 
 | Mistake                                            | Fix                                                        |
 |----------------------------------------------------|------------------------------------------------------------|
@@ -974,12 +1358,17 @@ ALWAYS       use raw strings: r'\d+'     test with: if re.fullmatch(...):
 | Forgetting `findall()` returns tuples when there are groups | use `(?:...)` or read the tuples                  |
 | Expecting regex to validate meaning (real dates, real emails) | regex checks the **format** only                |
 | Passing `flags` as the 3rd positional argument of `split()` | use `flags=re.I` as a keyword                     |
+| `re.sub(p, r, s, re.I)` (4th positional is `count`) | `re.sub(p, r, s, flags=re.I)`                              |
+| Space inside a quantifier: `a{2, 3}`               | `a{2,3}` (otherwise the braces are literal text)           |
+| Variable-width lookbehind: `(?<=a+)b`              | use a fixed width, or several lookbehinds                  |
+| Expecting `\w` to match every Hindi/Unicode mark   | `\w` skips combining marks; test with `re.findall`         |
+| `a\|ab` expecting the longest alternative          | the first branch that works wins; write `ab\|a`            |
 
 ---
 
-## 15. Practice Questions
+## Practice Questions
 
-Predict the output first (`import re` is assumed).
+Predict the output first (`import re` is assumed). Questions 1 to 10 are below; more are in the bonus set.
 
 ```python
 # 1
@@ -1011,21 +1400,6 @@ print(re.fullmatch(r'[^0-9]+', 'abc1'))
 
 # 10
 print(re.findall(r'\b\w{4}\b', 'this is some text'))
-
-# 11
-print(bool(re.fullmatch('(ab)?', 'abab')))
-
-# 12
-print(re.fullmatch(r'a.c', 'a\nc'))
-
-# 13
-print(re.sub(r'(\w+) (\w+)', r'\2 \1', 'hello world'))
-
-# 14
-print(re.findall(r'[A-Z]', 'Hello World'))
-
-# 15
-print(re.findall('can', 'can you can a can as a canner'))
 ```
 
 <details>
@@ -1041,11 +1415,40 @@ print(re.findall('can', 'can you can a can as a canner'))
 8. `['a', 'b', 'c']`
 9. `None` (the string contains the digit `1`)
 10. `['this', 'some', 'text']`
+
+</details>
+
+### More Practice (Bonus)
+
+```python
+# 11
+print(bool(re.fullmatch('(ab)?', 'abab')))
+
+# 12
+print(re.fullmatch(r'a.c', 'a\nc'))
+
+# 13
+print(re.sub(r'(\w+) (\w+)', r'\2 \1', 'hello world'))
+
+# 14
+print(re.findall(r'[A-Z]', 'Hello World'))
+
+# 15
+print(re.findall('can', 'can you can a can as a canner'))
+
+# 16
+print(re.sub('a', 'X', 'aAaA', re.I))
+```
+
+<details>
+<summary>Answers</summary>
+
 11. `False` (`?` allows at most one `ab`)
 12. `None` (`.` does not match a new line)
 13. `world hello`
 14. `['H', 'W']`
 15. `['can', 'can', 'can', 'can']`
+16. `XAXA` (`re.I` is the number `2`, so it was used as `count=2`; use `flags=re.I`)
 
 </details>
 

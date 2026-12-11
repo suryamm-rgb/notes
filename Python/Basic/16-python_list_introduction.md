@@ -1,8 +1,10 @@
 # Python Lists: Introduction
-### Beginner → Advanced Notes
+### Concepts explained step by step, from the basics to advanced
 
 **Topics in this section:** List data type · Operations · Methods · Comprehensions · Nested lists
 **These notes cover:** what a list is, creation, indexing and slicing (read and write), operations, and traversal, with a short preview of the rest.
+
+Every topic section below follows the same path: **Beginner level → Intermediate level → Advanced level**.
 
 ---
 
@@ -17,15 +19,13 @@
 8. [Operations on Lists](#8-operations-on-lists)
 9. [List Traversal](#9-list-traversal)
 10. [Preview: Methods, Comprehensions, Nested Lists](#10-preview-methods-comprehensions-nested-lists)
-11. [Cheat Sheet](#11-cheat-sheet)
-12. [Common Mistakes](#12-common-mistakes)
-13. [Practice Questions](#13-practice-questions)
+- [Quick Cheat Sheet](#quick-cheat-sheet)
+- [Common Mistakes](#common-mistakes)
+- [Practice Questions](#practice-questions)
 
 ---
 
 ## 1. What is a List?
-
-### Beginner level
 
 A **list** is a **collection of elements** stored under **one name**, written inside **square brackets** and separated by commas.
 
@@ -51,20 +51,7 @@ print(type([1, 2]))     # <class 'list'>
 print(len([1, 2, 3]))   # 3
 ```
 
-### Advanced: how it works inside
-
-- A list stores **references (pointers)** to objects, not the objects themselves. That is why it can hold any mix of types.
-- It is implemented as a **dynamic array**.
-
-| Operation                    | Cost                         |
-|------------------------------|------------------------------|
-| Read/write `L[i]`            | O(1) (very fast)             |
-| `append()` at the end        | O(1) on average              |
-| Insert/delete at the front or middle | O(n) (elements shift) |
-| `x in L` (search)            | O(n) (checks one by one)     |
-| `len(L)`                     | O(1)                         |
-
-### Lists vs other collections
+**Lists vs other collections**
 
 | Type    | Ordered | Mutable | Duplicates | Written as     |
 |---------|---------|---------|------------|----------------|
@@ -72,6 +59,50 @@ print(len([1, 2, 3]))   # 3
 | `tuple` | ✅      | ❌      | ✅         | `(1, 2, 3)`    |
 | `set`   | ❌      | ✅      | ❌         | `{1, 2, 3}`    |
 | `dict`  | ✅ (by insertion) | ✅ | keys unique | `{'a': 1}`   |
+
+**When to choose a list:** you need an ordered, changeable sequence (a to-do list, marks of students, rows read from a file). Choose a **tuple** for fixed records, a **set** for fast membership tests and uniqueness, and a **dict** for lookups by key.
+
+**Lists are not hashable**, so they cannot be dictionary keys or set members. Convert to a tuple first:
+
+```python
+d = {[1, 2]: 'x'}          # TypeError: unhashable type: 'list'
+d = {tuple([1, 2]): 'x'}   # works: {(1, 2): 'x'}
+```
+
+**How it works inside**
+
+- A list stores **references (pointers)** to objects, not the objects themselves. That is why it can hold any mix of types.
+- It is implemented as a **dynamic array**: one block of memory holding the references. When it fills up, Python allocates a bigger block (**over-allocation**, about 12% extra) and copies the references over, which is why `append()` is O(1) on average (*amortised*).
+
+| Operation                    | Cost                         |
+|------------------------------|------------------------------|
+| Read/write `L[i]`            | O(1) (very fast)             |
+| `append()` / `pop()` at the end | O(1) on average           |
+| Insert/delete at the front or middle (`insert(0, x)`, `pop(0)`, `del L[i]`) | O(n) (elements shift) |
+| `x in L` (search), `index`, `count`, `remove` | O(n) (checks one by one) |
+| `len(L)`                     | O(1)                         |
+| Slice `L[a:b]`               | O(k) for k copied elements   |
+| `sort()`                     | O(n log n) (Timsort, stable) |
+
+```python
+import sys
+
+L = []
+sizes = set()
+for i in range(100):
+    L.append(i)
+    sizes.add(sys.getsizeof(L))
+print(len(sizes) < 100)     # True: the memory block grows only now and then, not on every append
+```
+
+**Choosing a better structure when lists are slow:**
+
+| Need                                         | Use                                   |
+|----------------------------------------------|---------------------------------------|
+| fast add/remove at **both ends**             | `collections.deque`                   |
+| fast `x in` tests                            | `set` (or a sorted list + `bisect`)   |
+| compact list of numbers (one C type)         | `array.array('i', ...)`               |
+| numeric work on large data                   | NumPy arrays                          |
 
 ---
 
@@ -109,7 +140,7 @@ print(list())                # []            (empty list)
 print([0] * 5)                         # [0, 0, 0, 0, 0]   (repetition)
 print([x * x for x in range(1, 6)])    # [1, 4, 9, 16, 25] (comprehension)
 print('red green blue'.split())        # ['red', 'green', 'blue']
-print(input().split())                 # list of words typed by the user
+print(input().split())                 # typing  a b c  prints  ['a', 'b', 'c']   (list of words typed by the user)
 ```
 
 ### Reading numbers from the user
@@ -118,6 +149,46 @@ print(input().split())                 # list of words typed by the user
 nums = [int(x) for x in input("Enter numbers: ").split()]
 print(nums)       # input "4 8 15"  ->  [4, 8, 15]
 ```
+
+**Using `map()`:** the same result without a comprehension (`map` is lazy, so wrap it in `list()`):
+
+```python
+nums = list(map(int, '4 8 15'.split()))
+print(nums)       # [4, 8, 15]
+```
+
+**Unpacking with `*` builds lists from several sources** (Python 3.5+):
+
+```python
+a, b = [1, 2], (3, 4)
+print([*a, *b])              # [1, 2, 3, 4]
+print([*range(3), *'ab'])    # [0, 1, 2, 'a', 'b']
+print([0, *a, 9])            # [0, 1, 2, 9]
+```
+
+**`list(x)` vs `[x]`:** `list('ab')` splits the string into characters, while `['ab']` makes a one-element list.
+
+```python
+print(list('ab'))    # ['a', 'b']
+print(['ab'])        # ['ab']
+```
+
+**`list()` of an iterator consumes it:**
+
+```python
+it = iter([1, 2, 3])
+print(list(it))      # [1, 2, 3]
+print(list(it))      # []     (the iterator is already exhausted)
+```
+
+**Dictionary views:** `list(d)` gives keys, `list(d.values())` the values and `list(d.items())` the pairs.
+
+```python
+d = {'x': 1, 'y': 2}
+print(list(d.items()))    # [('x', 1), ('y', 2)]
+```
+
+**Creating a list of fixed size:** `[None] * n` is fine for immutable fillers. Use a comprehension when each element must be a separate mutable object (`[[] for _ in range(n)]`, see section 8).
 
 ---
 
@@ -140,6 +211,45 @@ if not []:
     print("empty")          # runs
 if [0]:
     print("non-empty")      # runs (a list containing 0 is still non-empty)
+```
+
+`print()` uses `str()` and `repr()` of a list identically, and the items are always shown with `repr()`. To print without brackets, unpack or join:
+
+```python
+names = ['Asha', 'Ravi']
+print(names)                  # ['Asha', 'Ravi']
+print(*names)                 # Asha Ravi
+print(*names, sep=', ')       # Asha, Ravi
+print(', '.join(names))       # Asha, Ravi        (join needs strings)
+print(', '.join(str(n) for n in [1, 2, 3]))   # 1, 2, 3
+```
+
+**Nested lists** are shown with their own brackets: `print([1, [2, 3]])` gives `[1, [2, 3]]`.
+
+- A list is displayed through its **`__repr__`**; `eval(repr(L))` or the safer `ast.literal_eval(repr(L))` rebuilds a list of literals.
+
+```python
+import ast
+
+print(ast.literal_eval("[1, 'a', (2, 3)]"))     # [1, 'a', (2, 3)]
+```
+
+- A list can contain **itself**; Python prints `[...]` to avoid an endless loop:
+
+```python
+a = [1]
+a.append(a)
+print(a)             # [1, [...]]
+```
+
+- For long or nested data use `pprint`:
+
+```python
+import pprint
+
+pprint.pprint({'a': [1, 2], 'b': list(range(3))}, width=20)
+# {'a': [1, 2],
+#  'b': [0, 1, 2]}
 ```
 
 ---
@@ -173,6 +283,40 @@ L = [1, [2, 3], (4, 5), {'a': 6}, len]
 
 > Good practice: although Python allows it, lists usually hold **similar** items (all numbers, all names). Mix types only when the data really belongs together.
 
+**Check types with `isinstance`** (it also accepts a tuple of types):
+
+```python
+L = [7, 3.2, 'john', True]
+print([x for x in L if isinstance(x, (int, float))])    # [7, 3.2, True]   (bool counts as int!)
+print([x for x in L if type(x) is int])                 # [7]              (exact type only)
+```
+
+**Mixed types cannot always be sorted or compared:**
+
+```python
+print(sorted([3, 1, 2]))        # [1, 2, 3]
+print(sorted([3, 'a']))         # TypeError: '<' not supported between instances of 'str' and 'int'
+print(sorted([3, 'a'], key=str))    # [3, 'a']   (compare their text forms instead)
+```
+
+- **`True` is `1` and `1.0 == 1`**, so equal values of different types behave as duplicates:
+
+```python
+print([1, True, 1.0].count(1))     # 3
+print(1 == True == 1.0)            # True
+```
+
+- **Type hints** document what a list should hold: `list[int]` (Python 3.9+), `list[int | str]` (Python 3.10+; before that use `typing.List[int]` and `Union`). The hints are not enforced at run time.
+
+```python
+def total(marks: list[int]) -> int:
+    return sum(marks)
+
+print(total([90, 85]))      # 175
+```
+
+- Mixed lists force Python to check each element's type at use. A list of one numeric type in an `array.array` or NumPy array is much more compact and faster.
+
 ---
 
 ## 5. Lists are Mutable
@@ -205,12 +349,22 @@ Compare with **strings and tuples**, which are immutable:
 
 ```python
 s = 'hello'
-s[0] = 'j'          # ❌ TypeError
+s[0] = 'j'          # ❌ TypeError: 'str' object does not support item assignment
 t = (1, 2, 3)
-t[0] = 9            # ❌ TypeError
+t[0] = 9            # ❌ TypeError: 'tuple' object does not support item assignment
 ```
 
-### Intermediate: two names, one list (aliasing)
+### Methods that change the list return `None`
+
+```python
+L = [3, 1, 2]
+x = L.sort()
+print(x)           # None
+print(L)           # [1, 2, 3]
+L = L.sort()       # ❌ common mistake: L becomes None
+```
+
+**Two names, one list (aliasing)**
 
 ```python
 a = [1, 2]
@@ -227,7 +381,28 @@ b = a[:]
 b = list(a)
 ```
 
-### Advanced: shallow vs deep copy
+Check whether two names are the same object with `is`:
+
+```python
+a = [1, 2]
+b = a
+c = a.copy()
+print(b is a, c is a)        # True False
+print(c == a)                # True   (equal values, different objects)
+```
+
+**Functions receive the same list**, so a function can change the caller's list:
+
+```python
+def add_one(items):
+    items.append(1)
+
+nums = []
+add_one(nums)
+print(nums)          # [1]
+```
+
+**Shallow vs deep copy**
 
 ```python
 import copy
@@ -239,18 +414,43 @@ print(a)                  # [[1, 2, 99], [3, 4]]
 
 c = copy.deepcopy(a)      # deep: everything copied
 c[0].append(100)
-print(a)                  # unchanged by c
+print(a)                  # [[1, 2, 99], [3, 4]]   unchanged by c
+print(c)                  # [[1, 2, 99, 100], [3, 4]]
 ```
 
-### Methods that change the list return `None`
+**Mutable default argument trap:** the default list is created **once**, when the function is defined, and then shared by every call.
 
 ```python
-L = [3, 1, 2]
-x = L.sort()
-print(x)           # None
-print(L)           # [1, 2, 3]
-L = L.sort()       # ❌ common mistake: L becomes None
+def add(x, items=[]):          # ❌ one shared list
+    items.append(x)
+    return items
+
+print(add(1))      # [1]
+print(add(2))      # [1, 2]    (surprise: the same list again)
+
+def add_safe(x, items=None):   # ✅
+    if items is None:
+        items = []
+    items.append(x)
+    return items
+
+print(add_safe(1), add_safe(2))    # [1] [2]
 ```
+
+**`+=` on a list inside a tuple** raises an error **and** still changes the list, because `+=` first extends in place and then fails to rebind the tuple item:
+
+```python
+t = ([1],)
+try:
+    t[0] += [2]
+except TypeError as e:
+    print(e)          # 'tuple' object does not support item assignment
+print(t)              # ([1, 2],)
+```
+
+**Why lists are unhashable:** a value that can change cannot keep a stable hash, so `hash([1])` raises `TypeError`.
+
+**Cycles and `deepcopy`:** `copy.deepcopy` keeps a memo table, so a list that contains itself is copied without looping forever.
 
 ---
 
@@ -334,6 +534,56 @@ print(L1[1::2])        # [6, 15, 21]     odd positions
 | A slice always creates a **new list** (shallow copy)         | `L1[:]` is a copy               |
 | With a **negative step**, `start` should be larger than `stop` | `L1[5:1:-1]` → `[21, 18, 15, 9]` |
 | `step` cannot be `0`                                         | `L1[::0]` → `ValueError`        |
+
+Index types must be integers (or `bool`, which is an integer):
+
+```python
+L = [0, 1, 2, 3, 4, 5]
+print(L[True])       # 1
+print(L[1.0])        # TypeError: list indices must be integers or slices, not float
+print(L['a'])        # TypeError: list indices must be integers or slices, not str
+```
+
+**Slices are objects.** `L[a:b:c]` is the same as `L[slice(a, b, c)]`, so a slice can be stored, named and reused:
+
+```python
+L = [0, 1, 2, 3, 4, 5]
+first_three = slice(0, 3)
+every_other = slice(None, None, 2)
+print(L[first_three])            # [0, 1, 2]
+print(L[every_other])            # [0, 2, 4]
+print(L.__getitem__(slice(1, 3)))  # [1, 2]
+```
+
+`slice.indices(len)` shows how Python trims and normalises a slice for a given length:
+
+```python
+print(slice(1, None, 2).indices(10))       # (1, 10, 2)
+print(slice(None, None, -1).indices(5))    # (4, -1, -1)
+```
+
+**The `-0` trap:** `-0` is just `0`, so `L[-0]` is the first element, `L[:-0]` is **empty**, and `L[-0:]` is the whole list. To drop the last `n` elements safely use `L[:len(L) - n]`.
+
+```python
+print(L[-0], L[:-0], L[-0:])      # 0 [] [0, 1, 2, 3, 4, 5]
+print(L[::-2])                     # [5, 3, 1]
+```
+
+**Copy or view?** A slice **copies** the references (O(k) time and memory). For huge lists use `itertools.islice` (a lazy iterator) or `reversed(L)` instead of `L[::-1]` when you only need to loop:
+
+```python
+from itertools import islice
+
+print(list(islice(L, 1, 4)))     # [1, 2, 3]
+```
+
+**Several positions at once:** `operator.itemgetter` fetches chosen indexes:
+
+```python
+from operator import itemgetter
+
+print(itemgetter(0, 2, 4)(L))    # (0, 2, 4)
+```
 
 ---
 
@@ -489,8 +739,6 @@ del L[:]            # []                       empty the list (same as L.clear()
 | Insert at index `i`         | `L[i:i] = [x]` (same as `L.insert(i, x)`) |
 | Remove a part               | `L[a:b] = []`                |
 
-### Advanced notes
-
 - The right side can be **any iterable**, not only a list:
 
 ```python
@@ -500,6 +748,37 @@ print(L)            # [1, 'a', 'b', 2, 3]
 ```
 
 - `L[:] = ...` changes the list **in place** (other names pointing to it see the change), while `L = ...` just points the name to a new list.
+
+```python
+a = [1, 2, 3]
+b = a
+a[:] = [9]
+print(b)            # [9]      (b sees the change: same list object)
+a = [7]
+print(b)            # [9]      (a now points to a different list; b is untouched)
+```
+
+- A **generator** also works on the right side; it is consumed first, then the slice is replaced:
+
+```python
+L = [1, 2, 3]
+L[1:2] = (x * x for x in range(3))
+print(L)            # [1, 0, 1, 4, 3]
+```
+
+- The right side may be **the list itself**; Python copies it first, so there is no endless loop:
+
+```python
+L = [1, 2, 3]
+L[:] = L[::-1]
+print(L)            # [3, 2, 1]      reverse in place
+L = [1, 2, 3]
+L[1:1] = L
+print(L)            # [1, 1, 2, 3, 2, 3]
+```
+
+- An out-of-range slice is **clamped** before assigning, which is why `L[9:9] = [20]` appends instead of failing (compare `L[9] = 20`, which is an `IndexError`).
+- Slice assignment is **O(n)** because later elements shift. Many insertions in the middle of a large list are slow; build a new list, or use `collections.deque`.
 
 ---
 
@@ -634,6 +913,9 @@ found = any(2 in x for x in L if isinstance(x, list))
 L1 = ['red', 'green', 'blue']
 for x in L1:
     print(x)
+# red
+# green
+# blue
 ```
 
 (Here `in` is part of the `for` statement, not the membership operator.)
@@ -689,6 +971,58 @@ print(list(reversed(L)))   # [3, 7, 1, 4]
 print(any([0, 0, 1]))      # True
 print(all([1, 2, 0]))      # False
 ```
+
+`min`, `max` and `sorted` accept a **`key` function**, and `min`/`max` accept a **`default`** for empty lists:
+
+```python
+words = ['aa', 'b', 'ccc']
+print(max(words, key=len))                   # ccc
+print(sorted(['b', 'A', 'c'], key=str.lower))   # ['A', 'b', 'c']
+print(sorted([3, 1, 2], reverse=True))       # [3, 2, 1]
+print(min([], default=None))                 # None   (without default: ValueError)
+```
+
+**`+=` is in place, `+` makes a new list.** This matters when two names share one list:
+
+```python
+a = b = [1]
+a += [2]            # extends the shared list
+print(b)            # [1, 2]     (b changed too)
+
+a = b = [1]
+a = a + [2]         # builds a new list and rebinds a
+print(b)            # [1]        (b is untouched)
+```
+
+**Speed of building lists:**
+
+```python
+# slow for big data: each + copies the whole list so far (O(n^2) in total)
+result = []
+for chunk in [[1], [2, 3], [4]]:
+    result = result + chunk
+
+# fast: extend in place, or let itertools.chain do it
+from itertools import chain
+print(list(chain([1], [2, 3], [4])))     # [1, 2, 3, 4]
+print(sum([[1], [2, 3]], []))            # [1, 2, 3]   works, but quadratic: avoid for long lists
+```
+
+**`in` uses `==` after an identity check**, which gives a famous surprise with `nan`:
+
+```python
+n = float('nan')
+print(n in [n])                          # True    (same object: the identity check succeeds)
+print(float('nan') in [float('nan')])    # False   (different objects, and nan != nan)
+```
+
+**Comparison is lexicographic and only needs `==` and `<`**, so you can compare lists of tuples or other lists; `sorted()` and `max()` rely on this.
+
+```python
+print(sorted([[2, 'b'], [1, 'z'], [2, 'a']]))     # [[1, 'z'], [2, 'a'], [2, 'b']]
+```
+
+**Sorting is stable:** elements with equal keys keep their original order, so you can sort by several keys in passes (sort by the secondary key first, then the primary key).
 
 ---
 
@@ -751,7 +1085,7 @@ Output: `1 2 4 5 6 7` (one per line).
 | Change elements by position                 | `for i in range(len(L))`    |
 | Unknown steps / custom stopping rule        | `while`                     |
 
-### Intermediate level: more traversal styles
+**More traversal styles**
 
 ```python
 L = ['a', 'b', 'c']
@@ -778,7 +1112,7 @@ for x in L[::2]:
 names = ['Asha', 'Ravi']
 marks = [90, 85]
 for n, m in zip(names, marks):
-    print(n, m)
+    print(n, m)                    # Asha 90 / Ravi 85
 ```
 
 ### Common traversal programs
@@ -845,6 +1179,81 @@ L = [x for x in L if x % 2 != 0]    # comprehension
 print(L)                   # [7]
 ```
 
+**What a `for` loop really does.** It asks the list for an **iterator** and calls `next()` until `StopIteration`:
+
+```python
+L = [10, 20]
+it = iter(L)
+print(next(it))        # 10
+print(next(it))        # 20
+print(next(it, 'done'))  # done   (a default avoids StopIteration)
+```
+
+The list iterator walks **by index**, which explains the skipped element when you remove items while looping.
+
+**`zip` stops at the shortest list.** Python 3.10+ can enforce equal lengths with `strict=True`:
+
+```python
+print(list(zip('ab', [1, 2, 3])))       # [('a', 1), ('b', 2)]
+# Python 3.10+:
+# list(zip('ab', [1, 2, 3], strict=True))   # ValueError: zip() argument 2 is longer than argument 1
+```
+
+**`for ... else`:** the `else` runs only if the loop finished without `break`:
+
+```python
+for x in [1, 3, 5]:
+    if x % 2 == 0:
+        print('found even')
+        break
+else:
+    print('no even number')      # no even number
+```
+
+**Pairs of neighbours and chunks** with `itertools`:
+
+```python
+from itertools import pairwise      # Python 3.10+
+
+print(list(pairwise([1, 2, 4, 7])))    # [(1, 2), (2, 4), (4, 7)]
+```
+
+`itertools.batched(L, n)` (Python 3.12+) yields tuples of `n` items.
+
+**Unpacking and pattern matching (Python 3.10+):**
+
+```python
+first, *rest = [1, 2, 3, 4]
+print(first, rest)              # 1 [2, 3, 4]
+
+def describe(seq):
+    match seq:
+        case []:
+            return 'empty'
+        case [x]:
+            return f'one item: {x}'
+        case [x, *others]:
+            return f'first is {x}, then {len(others)} more'
+
+print(describe([]), '|', describe([5]), '|', describe([5, 6, 7]))
+# empty | one item: 5 | first is 5, then 2 more
+```
+
+**Looping until empty:** `while L:` with `L.pop()` uses the list as a stack; this is safe because the loop condition re-checks the list each time.
+
+```python
+stack = [1, 2, 3]
+while stack:
+    print(stack.pop(), end=' ')     # 3 2 1
+print()
+```
+
+**Walrus operator `:=`** (Python 3.8+) lets a comprehension compute a value once and also filter by it:
+
+```python
+print([y for x in [1, 2, 3, 4] if (y := x * x) > 5])    # [9, 16]
+```
+
 ---
 
 ## 10. Preview: Methods, Comprehensions, Nested Lists
@@ -903,9 +1312,45 @@ for row in matrix:
 print([x for row in matrix for x in row])    # [1, 2, 3, 4, 5, 6]  (flatten)
 ```
 
+**Transpose a matrix** (swap rows and columns) with `zip(*matrix)`:
+
+```python
+print([list(col) for col in zip(*matrix)])     # [[1, 4], [2, 5], [3, 6]]
+```
+
+**Generator expression instead of a list comprehension.** Use round brackets when you only loop once or feed `sum`, `max` or `any`; no list is built in memory:
+
+```python
+print(sum(x * x for x in range(1, 6)))     # 55
+```
+
+**Sorting with a key; `sort()` is in place, `sorted()` returns a new list:**
+
+```python
+people = [('Asha', 21), ('Ravi', 19), ('Mei', 21)]
+print(sorted(people, key=lambda p: p[1]))
+# [('Ravi', 19), ('Asha', 21), ('Mei', 21)]      stable: Asha stays before Mei
+people.sort(key=lambda p: (-p[1], p[0]))         # by age descending, then name
+print(people)
+# [('Asha', 21), ('Mei', 21), ('Ravi', 19)]
+```
+
+**Keep a list sorted** with `bisect`:
+
+```python
+import bisect
+
+L = [10, 20, 40]
+bisect.insort(L, 30)
+print(L)                          # [10, 20, 30, 40]
+print(bisect.bisect_left(L, 30))  # 2
+```
+
+**Nested lists share references.** Copy them with `copy.deepcopy` (section 5) and build grids with a comprehension (section 8).
+
 ---
 
-## 11. Cheat Sheet
+## Quick Cheat Sheet
 
 ```text
 CREATE        [1, 2, 3]    []    list(iterable)    list('abc')    list(range(5))
@@ -925,12 +1370,17 @@ OPERATORS     L1 + L2 (new list)    L * n    x in L    x not in L
               ==  !=  <  <=  >  >=  (element by element, left to right)
 
 TRAVERSE      for x in L          for i in range(len(L))          while i < len(L)
-              for i, x in enumerate(L)        for x in reversed(L)
+              for i, x in enumerate(L)        for x in reversed(L)      zip(a, b)
+
+COPY          b = a (same list)   a.copy()  a[:]  list(a) (shallow)   copy.deepcopy(a) (deep)
+COST          L[i] O(1)   append/pop() O(1)   insert/pop(0)/x in L O(n)   sort O(n log n)
+GOTCHAS       methods like sort/append/reverse return None      [[0]*3]*3 shares rows
+              never edit a list while looping over it           def f(x=[]) shares the default
 ```
 
 ---
 
-## 12. Common Mistakes
+## Common Mistakes
 
 | Mistake                                              | Fix                                                     |
 |------------------------------------------------------|---------------------------------------------------------|
@@ -952,12 +1402,17 @@ TRAVERSE      for x in L          for i in range(len(L))          while i < len(
 | Comparing mixed types: `[1,'a'] < [1,2]`             | keep element types comparable                           |
 | Using `range(len(L)+1)`                              | last index is `len(L) - 1`                              |
 | Using a list as a default argument `def f(x=[])`     | use `None` and create the list inside the function      |
+| `L[:-0]` to drop zero items                          | `-0` is `0`: use `L[:len(L) - n]`                       |
+| Using a list as a dictionary key or set member       | lists are unhashable; use a tuple                       |
+| `a += [x]` vs `a = a + [x]` when another name shares `a` | `+=` changes the shared list in place; `+` makes a new one |
+| `sum(list_of_lists, [])` on long data                | quadratic time; use `itertools.chain.from_iterable`     |
+| Sorting mixed types: `sorted([3, 'a'])`              | convert or use `key=str`                                |
 
 ---
 
-## 13. Practice Questions
+## Practice Questions
 
-Predict the output first.
+Predict the output first. Questions 1 to 10 are below; more are in the bonus set.
 
 ```python
 L = [10, 20, 30, 40, 50]
@@ -997,7 +1452,27 @@ print([1, 2, 3] < [1, 2, 4], [1, 2] < [1, 2, 0], [1, 2, 3] == [3, 2, 1])
 P = [1, 2, 3, 4, 5, 6, 7]
 P[::2] = [0, 0, 0, 0]
 print(P)
+```
 
+<details>
+<summary>Answers</summary>
+
+1. `[20, 30, 40]`
+2. `[50, 40, 30, 20, 10]`
+3. `[40, 50]`
+4. `[10, 30, 50]`
+5. `[10, 0, 40, 50]` (2 elements replaced by 1)
+6. `[1, 8, 9, 2, 3]` (inserted before index 1)
+7. `[1, 2, 1, 2, 3]`
+8. `False` (2 is inside the nested list, not a top-level element)
+9. `True True False`
+10. `[0, 2, 0, 4, 0, 6, 0]` (indexes 0, 2, 4, 6 are four elements)
+
+</details>
+
+### More Practice (Bonus)
+
+```python
 # 11
 a = [1, 2]
 b = a
@@ -1026,27 +1501,22 @@ print(list('abc'), list(range(3, 0, -1)))
 S = [1, 2, 3, 4, 5, 6]
 del S[::2]
 print(S)
+
+# 17
+L = [0, 1, 2, 3]
+print(L[:-0], L[-0:])
 ```
 
 <details>
 <summary>Answers</summary>
 
-1. `[20, 30, 40]`
-2. `[50, 40, 30, 20, 10]`
-3. `[40, 50]`
-4. `[10, 30, 50]`
-5. `[10, 0, 40, 50]` (2 elements replaced by 1)
-6. `[1, 8, 9, 2, 3]` (inserted before index 1)
-7. `[1, 2, 1, 2, 3]`
-8. `False` (2 is inside the nested list, not a top-level element)
-9. `True True False`
-10. `[0, 2, 0, 4, 0, 6, 0]` (indexes 0, 2, 4, 6 are four elements)
 11. `[1, 2, 3]` (`a` and `b` are the same list)
 12. `[[5, 0], [5, 0]]` (both rows are the same inner list)
 13. `[1, 2, 3, 9]` (index 5 is beyond the end, so it is added at the end)
 14. `[1, [8, 9], 3]`
 15. `['a', 'b', 'c'] [3, 2, 1]`
 16. `[2, 4, 6]` (indexes 0, 2, 4 were deleted)
+17. `[] [0, 1, 2, 3]` (`-0` equals `0`)
 
 </details>
 

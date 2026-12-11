@@ -1,5 +1,5 @@
 # Python List Comprehension and Nested List Comprehension
-### Beginner → Advanced Notes
+### Concepts explained step by step, from the basics to advanced
 
 ---
 
@@ -16,15 +16,13 @@
 10. [Advanced Topics](#10-advanced-topics)
 11. [When NOT to Use a Comprehension](#11-when-not-to-use-a-comprehension)
 12. [Mini Programs](#12-mini-programs)
-13. [Cheat Sheet](#13-cheat-sheet)
-14. [Common Mistakes](#14-common-mistakes)
-15. [Practice Questions](#15-practice-questions)
+13. [Common Mistakes](#13-common-mistakes)
+14. [Quick Cheat Sheet](#quick-cheat-sheet)
+15. [Practice Questions](#practice-questions)
 
 ---
 
 ## 1. What is a List Comprehension?
-
-### Beginner level
 
 A **list comprehension** is a short way to **create a new list** from an existing iterable (a list, string, range...) in **a single line**.
 
@@ -58,6 +56,28 @@ Both give the same result. The comprehension is shorter and usually easier to re
 | **Pythonic**           | the style Python programmers expect                          |
 
 > The word is **comprehension** (it "comprehends", i.e. describes, the whole list at once).
+
+A comprehension is an **expression**, so it can be used anywhere a value can: as an argument, in a `return`, or inside an f-string.
+
+```python
+def squares(n):
+    return [x * x for x in range(n)]
+
+print(squares(4))                       # [0, 1, 4, 9]
+print(f"{[x * 2 for x in range(3)]}")   # [0, 2, 4]
+print(len([c for c in 'banana' if c == 'a']))   # 3
+```
+
+Unlike a `for` statement, a comprehension has its **own scope** for the loop variable, and it always builds a brand-new list.
+
+Before Python 3.12 a list comprehension was compiled as a hidden **nested function** that is called once. Python 3.12 (PEP 709) **inlines** comprehensions, which makes them a little faster, but the scoping rules you see are the same. You can look at the bytecode yourself:
+
+```python
+import dis
+dis.dis(lambda: [x for x in range(3)])   # output differs between Python versions
+```
+
+The **first iterable** is evaluated immediately in the surrounding scope; everything else is evaluated inside the comprehension's scope.
 
 ---
 
@@ -109,6 +129,37 @@ print([3 * i for i in range(1, 6)])    # [3, 6, 9, 12, 15]   (table of 3)
 `_` is a conventional name for a loop variable you do not use.
 
 > ✅ A list comprehension **always creates a new list**. The original list is not changed.
+
+The loop target can **unpack** each item, and the expression can be any expression. To store a tuple you must use **parentheses**:
+
+```python
+pairs = [(1, 'a'), (2, 'b')]
+print([(n, c.upper()) for n, c in pairs])    # [(1, 'A'), (2, 'B')]
+print([n * 2 for n, _ in pairs])             # [2, 4]
+# [n, c for n, c in pairs]                   # ❌ SyntaxError: use (n, c)
+```
+
+Enumerate with a start value:
+
+```python
+print([f'{i}. {w}' for i, w in enumerate(['tea', 'milk'], start=1)])   # ['1. tea', '2. milk']
+```
+
+Evaluation details:
+
+- The iterable after `in` is evaluated **once**, before the loop starts.
+- The expression at the front is evaluated **once per item**, so avoid heavy work there that does not depend on `x`.
+- You cannot use `*` unpacking in the expression: `[*row for row in m]` is a `SyntaxError: iterable unpacking cannot be used in comprehension`. Use two `for` clauses instead (see section 6).
+
+```python
+import math
+# ❌ recomputes the same value each time
+slow = [x / math.sqrt(2) for x in range(3)]
+# ✅ compute once, reuse
+root = math.sqrt(2)
+fast = [x / root for x in range(3)]
+print(slow == fast)          # True
+```
 
 ---
 
@@ -162,6 +213,36 @@ print([x for x in range(1, 11) if x % 2 == 0 or x % 3 == 0])     # [2, 3, 4, 6, 
 ```python
 L = [1, 2, 3, 2, 4, 2]
 print([x for x in L if x != 2])        # [1, 3, 4]    (remove every 2)
+```
+
+Filtering by **truthiness** and by membership:
+
+```python
+L = [0, '', None, 3, 'a', []]
+print([x for x in L if x])                 # [3, 'a']   keep truthy values only
+
+banned = {'spam', 'junk'}
+words = ['hi', 'spam', 'hello', 'junk']
+print([w for w in words if w not in banned])    # ['hi', 'hello']
+```
+
+Conditions are evaluated **left to right with short-circuiting** (`and` / `or`), so put the cheap or safe test first. Use a **set** for membership tests on big data: `x in set` is O(1), `x in list` is O(n).
+
+```python
+data = [4, 0, 2, 0]
+print([10 // x for x in data if x != 0])        # [2, 5]   the guard runs before the division
+```
+
+A comprehension with `if` is equivalent to `filter`, but `filter(None, L)` keeps truthy items without a lambda:
+
+```python
+print(list(filter(None, [0, 1, '', 'a'])))      # [1, 'a']
+```
+
+Stack several `if` clauses to avoid a long `and` chain; all of them must pass:
+
+```python
+print([x for x in range(30) if x % 2 == 0 if x % 3 == 0 if x > 10])   # [12, 18, 24]
 ```
 
 ---
@@ -224,6 +305,30 @@ print(['big' if x > 10 else 'small' for x in [5, 15, -2, 30] if x > 0])
 # ['small', 'big', 'big']
 ```
 
+Only the chosen branch of `A if c else B` is evaluated, so it can protect against errors:
+
+```python
+print([10 / x if x != 0 else None for x in [2, 0, 5]])    # [5.0, None, 2.0]
+```
+
+For many branches, a **lookup table** (dictionary) is often cleaner than a long chain:
+
+```python
+codes = {'r': 'red', 'g': 'green'}
+print([codes.get(c, 'unknown') for c in 'rgb'])            # ['red', 'green', 'unknown']
+```
+
+A helper function keeps complex rules readable and testable:
+
+```python
+def grade(m):
+    if m >= 90: return 'A'
+    if m >= 60: return 'B'
+    return 'F'
+
+print([grade(m) for m in [95, 72, 30]])                    # ['A', 'B', 'F']
+```
+
 ---
 
 ## 5. Working with Strings, Functions and Other Iterables
@@ -249,6 +354,13 @@ print([abs(x) for x in [-3, 2, -1]])               # [3, 2, 1]
 print([round(x, 1) for x in [1.26, 2.34]])         # [1.3, 2.3]
 print([str(x) for x in range(3)])                  # ['0', '1', '2']
 print([int(x) for x in input().split()])           # numbers typed by the user
+```
+
+### Formatting output
+
+```python
+print([f'3 x {i} = {3 * i}' for i in range(1, 4)])
+# ['3 x 1 = 3', '3 x 2 = 6', '3 x 3 = 9']
 ```
 
 ### `enumerate()`: index and value
@@ -277,6 +389,19 @@ print([k for k, v in d.items() if v > 2])       # ['b', 'c']
 print([v * 10 for v in d.values()])             # [10, 50, 30]
 ```
 
+`zip` stops at the **shortest** input without any warning:
+
+```python
+print([a + b for a, b in zip([1, 2, 3], [10, 20])])       # [11, 22]   the 3 is silently dropped
+```
+
+Invert a dictionary and read file lines:
+
+```python
+print({v: k for k, v in {'a': 1, 'b': 2}.items()})        # {1: 'a', 2: 'b'}
+# lines = [line.rstrip('\n') for line in open('data.txt')]   # one string per line
+```
+
 ### Using `all()` and `any()` inside (a prime-number list)
 
 ```python
@@ -285,11 +410,20 @@ primes = [n for n in range(2, 30)
 print(primes)      # [2, 3, 5, 7, 11, 13, 17, 19, 23, 29]
 ```
 
-### Formatting output
+In **Python 3.10+** `zip(..., strict=True)` raises an error instead of truncating:
 
 ```python
-print([f'3 x {i} = {3 * i}' for i in range(1, 4)])
-# ['3 x 1 = 3', '3 x 2 = 6', '3 x 3 = 9']
+try:
+    [a + b for a, b in zip([1, 2, 3], [10, 20], strict=True)]
+except ValueError as e:
+    print(e)          # zip() argument 2 is shorter than argument 1
+```
+
+`itertools.zip_longest` pads the shorter input instead:
+
+```python
+from itertools import zip_longest
+print([a + b for a, b in zip_longest([1, 2, 3], [10, 20], fillvalue=0)])   # [11, 22, 3]
 ```
 
 ---
@@ -377,6 +511,13 @@ With a filter:
 print([x for row in matrix for x in row if x % 2 == 0])      # [2, 4, 6, 8]
 ```
 
+You can put an `if` **between** the `for` clauses to skip an entire inner loop:
+
+```python
+matrix = [[1], [], [2, 3]]
+print([x for row in matrix if row for x in row])      # [1, 2, 3]
+```
+
 ### Three loops: Pythagorean triples
 
 ```python
@@ -390,6 +531,22 @@ print(triples)
 ```
 
 > Tip: when the comprehension is long, **split it over several lines** (one clause per line) as above.
+
+Order matters for dependent clauses: a clause may only use variables defined by the clauses **before** it.
+
+```python
+print([[j for j in range(i)] for i in range(4)])      # [[], [0], [0, 1], [0, 1, 2]]   nested: ragged rows
+print([j for i in range(4) for j in range(i)])        # [0, 0, 1, 0, 1, 2]              flat: one list
+```
+
+For a plain Cartesian product, `itertools.product` is clearer than several `for` clauses:
+
+```python
+from itertools import product
+print([(a, b) for a, b in product([1, 2], 'xy')])     # [(1, 'x'), (1, 'y'), (2, 'x'), (2, 'y')]
+```
+
+Three or more `for` clauses usually mean it is time to switch to a loop or `itertools`.
 
 ---
 
@@ -539,7 +696,7 @@ cube = [[[0] * 2 for _ in range(2)] for _ in range(2)]
 print(cube)       # [[[0, 0], [0, 0]], [[0, 0], [0, 0]]]
 ```
 
-### Advanced: matrix multiplication
+### Matrix multiplication
 
 ```python
 A = [[1, 2],
@@ -555,7 +712,7 @@ print(C)          # [[19, 22], [43, 50]]
 - `col` takes each column of `B` (`zip(*B)` gives the columns)
 - the innermost part is the dot product of the row and the column
 
-### Advanced: Pascal's triangle
+### Pascal's triangle
 
 ```python
 rows = [[1]]
@@ -570,6 +727,37 @@ for r in rows:
 # [1, 2, 1]
 # [1, 3, 3, 1]
 # [1, 4, 6, 4, 1]
+```
+
+### Rotate a matrix 90 degrees clockwise
+
+```python
+m = [[1, 2, 3],
+     [4, 5, 6]]
+print([list(r) for r in zip(*m[::-1])])      # [[4, 1], [5, 2], [6, 3]]
+```
+
+### Copying a matrix: shallow vs deep
+
+```python
+import copy
+m = [[1, 2], [3, 4]]
+shallow = m.copy()                  # rows are shared
+rows    = [row[:] for row in m]     # new rows (enough for a 2D list of numbers)
+deep    = copy.deepcopy(m)          # fully independent, any depth
+
+m[0][0] = 99
+print(shallow[0][0], rows[0][0], deep[0][0])     # 99 1 1
+```
+
+### Flattening a matrix: three ways
+
+```python
+from itertools import chain
+m = [[1, 2], [3, 4]]
+print([x for row in m for x in row])             # [1, 2, 3, 4]
+print(list(chain.from_iterable(m)))              # [1, 2, 3, 4]   fast, no list-building per row
+print(sum(m, []))                                # [1, 2, 3, 4]   works but is O(n^2); avoid on big data
 ```
 
 ---
@@ -614,6 +802,17 @@ nested = [[x * 2 for x in row] for row in matrix] # [[2, 4, 6], [8, 10, 12]]
 
 Read from the **inside out**: first understand the inner `[ ... ]` (one row), then what the outer `for` does with it (repeat for every row).
 
+The nesting depth of the result equals the number of **brackets you build**, not the number of `for` words:
+
+```python
+m = [[1, 2, 3], [4, 5, 6]]
+print([x for row in m for x in row])             # [1, 2, 3, 4, 5, 6]        depth 1
+print([[x] for row in m for x in row])           # [[1], [2], [3], [4], [5], [6]]   depth 2, still one comprehension
+print([[x for x in row] for row in m])           # [[1, 2, 3], [4, 5, 6]]    depth 2, two comprehensions
+```
+
+Shortcut: if you can say "for each X, make a list", it is nested; if you can say "for each X and each Y, make one item", it is flat.
+
 ---
 
 ## 9. Set, Dictionary and Generator Comprehensions
@@ -637,6 +836,34 @@ print(max(len(w) for w in ['a', 'abc', 'ab']))    # 3
 > There is **no "tuple comprehension"**. `(x for x in ...)` creates a **generator**. For a tuple use `tuple(x for x in ...)`.
 
 **List vs generator:** a list comprehension builds the **whole list in memory**. A generator produces **one value at a time**, which saves memory for big data or when you only need a total (`sum`, `max`, `any`, `all`).
+
+Common dictionary and set patterns:
+
+```python
+words = ['apple', 'bob', 'cat']
+print({w: len(w) for w in words if len(w) > 3})            # {'apple': 5}
+print({k: v for k, v in {'a': 1, 'b': 2}.items() if v > 1})   # {'b': 2}
+print(list(dict.fromkeys([3, 1, 3, 2, 1])))                # [3, 1, 2]   remove duplicates, keep order
+print(sorted({x % 3 for x in range(10)}))                  # [0, 1, 2]
+```
+
+A generator expression is **lazy** and **single-use**:
+
+```python
+import sys
+g = (x for x in range(3))
+print(list(g), list(g))                  # [0, 1, 2] []    the second pass is empty
+
+print(sys.getsizeof((x for x in range(10**6))) < sys.getsizeof([x for x in range(10**6)]))   # True
+```
+
+When a generator expression is the **only argument** of a call, the extra parentheses can be omitted: `sum(x for x in range(5))`. Functions like `any` and `all` **short-circuit**, so the generator stops early:
+
+```python
+print(any(x > 2 for x in range(10**9)))  # True   returns instantly; a list would build 10**9 items first
+```
+
+Only the **first** `for` iterable of a generator expression is evaluated immediately; the rest run lazily when you consume it.
 
 ---
 
@@ -663,25 +890,7 @@ L[:] = [x * 2 for x in L]
 print(alias)          # [2, 4, 6, 8]    same list, new contents
 ```
 
-### 3. Walrus operator `:=` (Python 3.8+)
-
-Compute a value **once** and reuse it in the condition and the result.
-
-```python
-print([y for x in [1, 2, 3, 4] if (y := x * x) > 5])      # [9, 16]
-```
-
-### 4. Late binding with lambdas
-
-```python
-funcs = [lambda: i for i in range(3)]
-print([f() for f in funcs])            # [2, 2, 2]   ← all see the final i
-
-funcs = [lambda i=i: i for i in range(3)]
-print([f() for f in funcs])            # [0, 1, 2]   ✅ bind the current value
-```
-
-### 5. Comprehension vs `map()` and `filter()`
+### 3. Comprehension vs `map()` and `filter()`
 
 ```python
 L = [1, 2, 3, 4, 5, 6]
@@ -693,9 +902,27 @@ print(a == b)         # True   both give [4, 16, 36]
 
 Comprehensions are usually clearer than `map`/`filter` with `lambda`.
 
-### 6. Speed
+### 4. Speed
 
 For building a list, a comprehension is typically **faster** than a loop calling `append()`, because the looping and appending happen inside Python's optimised code. Do not rewrite code **only** for speed; choose the clearest style first.
+
+### 5. Walrus operator `:=` (Python 3.8+)
+
+Compute a value **once** and reuse it in the condition and the result.
+
+```python
+print([y for x in [1, 2, 3, 4] if (y := x * x) > 5])      # [9, 16]
+```
+
+### 6. Late binding with lambdas
+
+```python
+funcs = [lambda: i for i in range(3)]
+print([f() for f in funcs])            # [2, 2, 2]   ← all see the final i
+
+funcs = [lambda i=i: i for i in range(3)]
+print([f() for f in funcs])            # [0, 1, 2]   ✅ bind the current value
+```
 
 ### 7. Flatten one level of a mixed list
 
@@ -706,6 +933,31 @@ print(flat)           # [1, 2, 3, 4, 5, [6]]    (only one level is flattened)
 ```
 
 For any depth use a recursive function.
+
+### Class-body scope gotcha
+
+Inside a class body, only the **first iterable** of a comprehension can see class variables:
+
+```python
+class A:
+    k = 10
+    xs = [1, 2, 3]
+    ys = [x * 2 for x in xs]       # ✅ the first iterable (xs) is evaluated in the class scope
+    # zs = [x * k for x in xs]     # ❌ NameError: name 'k' is not defined
+
+print(A.ys)                        # [2, 4, 6]
+```
+
+### The walrus variable DOES leak
+
+```python
+[last := x for x in range(3)]
+print(last)                        # 2   a := target is bound in the enclosing scope
+```
+
+### Python 3.12 inlines comprehensions (PEP 709)
+
+Comprehensions no longer create a separate function frame, so they are faster and tracebacks are shorter. Behaviour (scoping, no leaking loop variable) stays the same.
 
 ---
 
@@ -741,6 +993,26 @@ r = [[y for y in x if y % 2] for x in [[a * b for b in range(5)] for a in range(
 rows = [[a * b for b in range(5)] for a in range(5)]
 big_rows = [row for row in rows if sum(row) > 10]
 r = [[y for y in row if y % 2] for row in big_rows]
+```
+
+A comprehension cannot contain `try/except` or statements. Move that logic into a function:
+
+```python
+def to_int(s):
+    try:
+        return int(s)
+    except ValueError:
+        return None
+
+print([to_int(s) for s in ['1', 'x', '3']])      # [1, None, 3]
+```
+
+Do not build a list just to test or aggregate it. A generator avoids the temporary list and can stop early:
+
+```python
+nums = range(1, 1000)
+print(any(n % 97 == 0 for n in nums))            # True   (stops at 97)
+print(sum(n * n for n in nums) > 0)              # True   (no temporary list)
 ```
 
 ---
@@ -824,9 +1096,56 @@ for row in [[f'{i}x{j}={i * j}' for j in range(1, 4)] for i in range(1, 4)]:
 # ['3x1=3', '3x2=6', '3x3=9']
 ```
 
+**11. Words that repeat**
+
+```python
+from collections import Counter
+text = 'to be or not to be'
+print({w: n for w, n in Counter(text.split()).items() if n > 1})    # {'to': 2, 'be': 2}
+```
+
+**12. Group words by length**
+
+```python
+words = ['a', 'bb', 'cc', 'd', 'eee']
+groups = {n: [w for w in words if len(w) == n] for n in sorted({len(w) for w in words})}
+print(groups)        # {1: ['a', 'd'], 2: ['bb', 'cc'], 3: ['eee']}
+```
+
 ---
 
-## 13. Cheat Sheet
+## 13. Common Mistakes
+
+| Mistake                                              | Fix                                                        |
+|------------------------------------------------------|------------------------------------------------------------|
+| Writing "compression" instead of **comprehension**  | the word is *comprehension*                                |
+| `[x for x in L if x > 0 else 0]` (SyntaxError)       | `[x if x > 0 else 0 for x in L]`                           |
+| Putting a filter `if` at the front                   | filter `if` goes **at the end**                            |
+| Using a comprehension just to print                  | use a normal loop                                          |
+| Forgetting it returns a **new** list                 | assign it: `L = [..]` or `L[:] = [..]`                     |
+| Trying `break` or `continue` inside                  | not allowed; use a loop (or a condition)                   |
+
+| Mistake                                              | Fix                                                        |
+|------------------------------------------------------|------------------------------------------------------------|
+| Wrong order of two `for` clauses (`for x in row for row in m`) | outer first: `for row in m for x in row`         |
+| Using a flat comprehension and expecting rows        | use a nested one: `[[...] for ...]`                        |
+| `[[0] * 3] * 3` for a matrix                         | `[[0] * 3 for _ in range(3)]`                              |
+| Over-nesting (3+ loops, long conditions)             | split into steps or use loops                              |
+| `(x for x in L)` expecting a tuple                   | it is a generator; use `tuple(...)`                        |
+| Expecting the loop variable to exist afterwards      | it does not leak out of the comprehension                  |
+| Modifying the list you are looping over              | build a new list instead                                   |
+
+| Mistake                                              | Fix                                                        |
+|------------------------------------------------------|------------------------------------------------------------|
+| Lambdas in a comprehension all giving the same value | bind with a default: `lambda i=i: i`                       |
+| Building a huge list only to `sum()` it              | `sum(x for x in ...)` (generator, no brackets)             |
+| Using `[*row for row in m]` to flatten | `[x for row in m for x in row]` (star unpacking is a `SyntaxError` here) |
+| Using a class variable inside a comprehension body | pass it in, or compute it outside the class body (`NameError`) |
+| `zip` of unequal lists silently dropping items | `zip(a, b, strict=True)` (3.10+) or `itertools.zip_longest` |
+
+---
+
+## Quick Cheat Sheet
 
 ```text
 BASIC         [expr for x in iterable]
@@ -845,31 +1164,27 @@ LOOP → COMPREHENSION:  1) what you append goes FIRST   2) add the for line   3
 REMEMBER      new list each time · variable stays inside · no break/continue · keep it readable
 ```
 
----
+```text
+UNPACK        [(a, b) for a, b in pairs]      [f'{i}:{x}' for i, x in enumerate(L, 1)]
+TRUTHY        [x for x in L if x]             MEMBER   [x for x in L if x not in banned_set]
+DICT / SET    {k: v for k, v in d.items() if v > 1}      {x % 3 for x in L}
+GENERATOR     sum(x * x for x in L)           any(...)  all(...)   (short-circuit, no list)
+MATRIX        [[0] * n for _ in range(m)]     [list(r) for r in zip(*m)]     [x for r in m for x in r]
+```
 
-## 14. Common Mistakes
-
-| Mistake                                              | Fix                                                        |
-|------------------------------------------------------|------------------------------------------------------------|
-| Writing "compression" instead of **comprehension**  | the word is *comprehension*                                |
-| `[x for x in L if x > 0 else 0]` (SyntaxError)       | `[x if x > 0 else 0 for x in L]`                           |
-| Putting a filter `if` at the front                   | filter `if` goes **at the end**                            |
-| Wrong order of two `for` clauses (`for x in row for row in m`) | outer first: `for row in m for x in row`         |
-| Using a flat comprehension and expecting rows        | use a nested one: `[[...] for ...]`                        |
-| `[[0] * 3] * 3` for a matrix                         | `[[0] * 3 for _ in range(3)]`                              |
-| Using a comprehension just to print                  | use a normal loop                                          |
-| Forgetting it returns a **new** list                 | assign it: `L = [..]` or `L[:] = [..]`                     |
-| Trying `break` or `continue` inside                  | not allowed; use a loop (or a condition)                   |
-| Over-nesting (3+ loops, long conditions)             | split into steps or use loops                              |
-| `(x for x in L)` expecting a tuple                   | it is a generator; use `tuple(...)`                        |
-| Expecting the loop variable to exist afterwards      | it does not leak out of the comprehension                  |
-| Lambdas in a comprehension all giving the same value | bind with a default: `lambda i=i: i`                       |
-| Modifying the list you are looping over              | build a new list instead                                   |
-| Building a huge list only to `sum()` it              | `sum(x for x in ...)` (generator, no brackets)             |
+```text
+SCOPE         loop variable stays inside; := leaks; class body sees only the FIRST iterable
+LATE BINDING  [lambda i=i: i for i in range(3)]
+3.12+         comprehensions are inlined (PEP 709); behaviour unchanged
+3.10+         zip(a, b, strict=True) raises if lengths differ
+NOT ALLOWED   break, continue, try/except, statements, [*row for row in m]
+```
 
 ---
 
-## 15. Practice Questions
+## Practice Questions
+
+*Level guide: questions 1-8 are Beginner, 9-14 Intermediate, 15-18 mixed review, 19-20 Advanced.*
 
 Predict the output first.
 
@@ -955,7 +1270,29 @@ print([[i * j for j in range(1, 4)] for i in range(1, 3)])
 
 </details>
 
-### Mini challenges
+#### Advanced questions
+
+```python
+# 19
+funcs = [lambda: i for i in range(3)]
+print([f() for f in funcs])
+
+# 20
+g = (x for x in range(3))
+print(list(g), list(g))
+```
+
+<details>
+<summary>Answers to 19-20</summary>
+
+19. `[2, 2, 2]` (late binding: every lambda sees the final `i`)
+20. `[0, 1, 2] []` (a generator can be consumed only once)
+
+</details>
+
+#### Mini challenges
+
+*1-4 Beginner, 5-8 Intermediate, 9-12 Advanced.*
 
 1. Create a list of the first 10 odd numbers.
 2. From a list of words, build a list of those that start with a vowel, in uppercase.
