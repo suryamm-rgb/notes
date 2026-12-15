@@ -36,14 +36,14 @@
 
 There are two common ways to talk to MongoDB from Node.js:
 
-| | Official `mongodb` driver | Mongoose |
-|---|---|---|
-| What it is | Thin, low-level client from MongoDB Inc. | ODM (object-document mapper) built on the driver |
-| Schemas | None (optional server-side validation) | Defined in code |
-| Validation, hooks, populate | Manual | Built in |
-| Performance/overhead | Minimal | Small overhead |
-| Learning curve | Closer to the mongosh syntax | Extra concepts (models, middleware) |
-| Best for | Scripts, services, tight control, TypeScript with own types | CRUD apps with strict structure |
+|                             | Official `mongodb` driver                                   | Mongoose                                         |
+| --------------------------- | ----------------------------------------------------------- | ------------------------------------------------ |
+| What it is                  | Thin, low-level client from MongoDB Inc.                    | ODM (object-document mapper) built on the driver |
+| Schemas                     | None (optional server-side validation)                      | Defined in code                                  |
+| Validation, hooks, populate | Manual                                                      | Built in                                         |
+| Performance/overhead        | Minimal                                                     | Small overhead                                   |
+| Learning curve              | Closer to the mongosh syntax                                | Extra concepts (models, middleware)              |
+| Best for                    | Scripts, services, tight control, TypeScript with own types | CRUD apps with strict structure                  |
 
 This note covers the **official driver**. The query syntax (`find`, `$set`, aggregation) is identical to mongosh, which makes it easy to move between them.
 
@@ -64,7 +64,11 @@ npm install mongodb
 Use ES modules by adding `"type": "module"` to `package.json`, so you can write `import`:
 
 ```json
-{ "name": "app", "type": "module", "scripts": { "start": "node src/server.js" } }
+{
+  "name": "app",
+  "type": "module",
+  "scripts": { "start": "node src/server.js" }
+}
 ```
 
 Requirements: current drivers need a supported Node LTS (v7 requires Node 20+).
@@ -87,26 +91,26 @@ mongodb://[user:pass@]host1[:port1][,host2...]/[database][?options]
 mongodb+srv://[user:pass@]cluster.example.mongodb.net/[database][?options]
 ```
 
-| Form | Use |
-|---|---|
-| `mongodb://127.0.0.1:27017` | Local single server |
-| `mongodb://127.0.0.1:27017/?replicaSet=rs0` | Local replica set |
-| `mongodb://h1,h2,h3/?replicaSet=rs0` | Self-hosted replica set with seed list |
-| `mongodb+srv://user:pw@cluster0.abc.mongodb.net/shop` | Atlas. `+srv` looks up hosts and TLS settings via DNS |
+| Form                                        | Use                                                   |
+| ------------------------------------------- | ----------------------------------------------------- |
+| `mongodb://127.0.0.1:27017`                 | Local single server                                   |
+| `mongodb://127.0.0.1:27017/?replicaSet=rs0` | Local replica set                                     |
+| `mongodb://h1,h2,h3/?replicaSet=rs0`        | Self-hosted replica set with seed list                |
+| `mongodb+srv://`                            | Atlas. `+srv` looks up hosts and TLS settings via DNS |
 
 Useful options:
 
-| Option | Meaning |
-|---|---|
-| `replicaSet=rs0` | Replica set name |
-| `retryWrites=true` | Retry a write once on transient errors (default true) |
-| `w=majority` | Write concern |
-| `readPreference=secondaryPreferred` | Where reads go |
-| `authSource=admin` | Database where the user is defined |
-| `maxPoolSize=50` | Pool size |
-| `serverSelectionTimeoutMS=5000` | How long to wait for a usable server |
-| `appName=myapi` | Shows in server logs and Atlas |
-| `directConnection=true` | Connect to one node, skip discovery |
+| Option                              | Meaning                                               |
+| ----------------------------------- | ----------------------------------------------------- |
+| `replicaSet=rs0`                    | Replica set name                                      |
+| `retryWrites=true`                  | Retry a write once on transient errors (default true) |
+| `w=majority`                        | Write concern                                         |
+| `readPreference=secondaryPreferred` | Where reads go                                        |
+| `authSource=admin`                  | Database where the user is defined                    |
+| `maxPoolSize=50`                    | Pool size                                             |
+| `serverSelectionTimeoutMS=5000`     | How long to wait for a usable server                  |
+| `appName=myapi`                     | Shows in server logs and Atlas                        |
+| `directConnection=true`             | Connect to one node, skip discovery                   |
 
 Rules:
 
@@ -131,9 +135,11 @@ const client = new MongoClient(process.env.MONGODB_URI);
 async function main() {
   await client.connect();
   const ping = await client.db("admin").command({ ping: 1 });
-  console.log("connected", ping.ok);          // connected 1
+  console.log("connected", ping.ok); // connected 1
 }
-main().catch(console.error).finally(() => client.close());
+main()
+  .catch(console.error)
+  .finally(() => client.close());
 ```
 
 Key points:
@@ -168,7 +174,11 @@ Pin server behaviour so a server upgrade cannot break your queries:
 ```js
 import { MongoClient, ServerApiVersion } from "mongodb";
 const client = new MongoClient(uri, {
-  serverApi: { version: ServerApiVersion.v1, strict: true, deprecationErrors: true },
+  serverApi: {
+    version: ServerApiVersion.v1,
+    strict: true,
+    deprecationErrors: true,
+  },
 });
 ```
 
@@ -178,13 +188,13 @@ const client = new MongoClient(uri, {
 
 The driver keeps a **pool of TCP connections per server**. Each operation borrows a connection, runs, and returns it.
 
-| Option | Default | Meaning |
-|---|---|---|
-| `maxPoolSize` | 100 | Max simultaneous connections per server |
-| `minPoolSize` | 0 | Connections kept open |
-| `maxIdleTimeMS` | 0 (no limit) | Close idle connections after this time |
-| `waitQueueTimeoutMS` | 0 (no limit) | Max wait for a free connection |
-| `maxConnecting` | 2 | Concurrent connection creations |
+| Option               | Default      | Meaning                                 |
+| -------------------- | ------------ | --------------------------------------- |
+| `maxPoolSize`        | 100          | Max simultaneous connections per server |
+| `minPoolSize`        | 0            | Connections kept open                   |
+| `maxIdleTimeMS`      | 0 (no limit) | Close idle connections after this time  |
+| `waitQueueTimeoutMS` | 0 (no limit) | Max wait for a free connection          |
+| `maxConnecting`      | 2            | Concurrent connection creations         |
 
 Guidance:
 
@@ -208,7 +218,9 @@ export async function getClient() {
 ```js
 const client = new MongoClient(uri, { monitorCommands: true });
 client.on("connectionPoolCreated", (e) => console.log("pool created"));
-client.on("connectionCheckOutFailed", (e) => console.log("checkout failed", e.reason));
+client.on("connectionCheckOutFailed", (e) =>
+  console.log("checkout failed", e.reason),
+);
 client.on("commandFailed", (e) => console.log("command failed", e.commandName));
 ```
 
@@ -217,8 +229,8 @@ client.on("commandFailed", (e) => console.log("command failed", e.commandName));
 ## 6. Databases, collections, and ObjectId
 
 ```js
-const db = client.db("shop");              // no network call; lazy
-const users = db.collection("users");      // lazy; created on first write
+const db = client.db("shop"); // no network call; lazy
+const users = db.collection("users"); // lazy; created on first write
 ```
 
 Databases and collections are created automatically on the first insert.
@@ -233,9 +245,9 @@ import { ObjectId } from "mongodb";
 const id = new ObjectId("6b210acfdb6ffd6856779bfb");
 await users.findOne({ _id: id });
 
-ObjectId.isValid(req.params.id);   // validate user input first
-id.getTimestamp();                 // creation Date
-id.toString();                     // hex string
+ObjectId.isValid(req.params.id); // validate user input first
+id.getTimestamp(); // creation Date
+id.toString(); // hex string
 ```
 
 Querying `{ _id: "6b21..." }` with a string silently matches nothing, a classic bug.
@@ -245,7 +257,12 @@ Querying `{ _id: "6b21..." }` with a string silently matches nothing, a classic 
 ## 7. Create: insertOne and insertMany
 
 ```js
-const r1 = await users.insertOne({ name: "Asha", email: "asha@x.com", age: 30, tags: ["a"] });
+const r1 = await users.insertOne({
+  name: "Asha",
+  email: "asha@x.com",
+  age: 30,
+  tags: ["a"],
+});
 console.log(r1);
 // { acknowledged: true, insertedId: new ObjectId('6b210b9acbe3ef632be2beff') }
 
@@ -268,11 +285,15 @@ console.log(r2.insertedCount, Object.keys(r2.insertedIds));
 
 ```js
 // one document or null
-await users.findOne({ email: "ben@x.com" }, { projection: { _id: 0, name: 1, age: 1 } });
+await users.findOne(
+  { email: "ben@x.com" },
+  { projection: { _id: 0, name: 1, age: 1 } },
+);
 // { name: 'Ben', age: 25 }
 
 // many documents: find() returns a cursor, not an array
-const rows = await users.find({ age: { $gte: 30 } })
+const rows = await users
+  .find({ age: { $gte: 30 } })
   .sort({ age: -1 })
   .project({ _id: 0, name: 1 })
   .limit(10)
@@ -296,9 +317,9 @@ users.find({ phone: { $exists: false } });
 Counting:
 
 ```js
-await users.countDocuments({ age: { $gt: 20 } });   // exact, runs a query
-await users.estimatedDocumentCount();               // fast, from metadata, no filter
-await users.distinct("age");                        // [ 20, 26, 30, 42 ]
+await users.countDocuments({ age: { $gt: 20 } }); // exact, runs a query
+await users.estimatedDocumentCount(); // fast, from metadata, no filter
+await users.distinct("age"); // [ 20, 26, 30, 42 ]
 ```
 
 Collation (case-insensitive sorting and matching):
@@ -314,26 +335,32 @@ users.find({ name: "asha" }).collation({ locale: "en", strength: 2 });
 Always use update **operators** (`$set`, `$inc`, ...). A plain object as the update is rejected by the driver (it requires atomic operators), which protects you from accidentally replacing documents.
 
 ```js
-const r = await users.updateOne({ name: "Ben" }, { $set: { age: 26 }, $inc: { logins: 1 } });
+const r = await users.updateOne(
+  { name: "Ben" },
+  { $set: { age: 26 }, $inc: { logins: 1 } },
+);
 console.log(r);
 // { acknowledged: true, modifiedCount: 1, upsertedId: null, upsertedCount: 0, matchedCount: 1 }
 ```
 
-| Method | Behaviour |
-|---|---|
-| `updateOne(filter, update, opts)` | First match only |
-| `updateMany(filter, update, opts)` | All matches |
-| `replaceOne(filter, doc)` | Replace whole document (keeps `_id`) |
-| `findOneAndUpdate(filter, update, opts)` | Update and return the document |
-| `findOneAndReplace`, `findOneAndDelete` | Same idea |
+| Method                                   | Behaviour                            |
+| ---------------------------------------- | ------------------------------------ |
+| `updateOne(filter, update, opts)`        | First match only                     |
+| `updateMany(filter, update, opts)`       | All matches                          |
+| `replaceOne(filter, doc)`                | Replace whole document (keeps `_id`) |
+| `findOneAndUpdate(filter, update, opts)` | Update and return the document       |
+| `findOneAndReplace`, `findOneAndDelete`  | Same idea                            |
 
 ### Upsert
 
 ```js
 const r = await users.updateOne(
   { email: "d@x.com" },
-  { $set: { lastSeen: new Date() }, $setOnInsert: { name: "Dee", createdAt: new Date() } },
-  { upsert: true }
+  {
+    $set: { lastSeen: new Date() },
+    $setOnInsert: { name: "Dee", createdAt: new Date() },
+  },
+  { upsert: true },
 );
 r.upsertedCount; // 1 on first run, 0 after
 ```
@@ -344,7 +371,7 @@ r.upsertedCount; // 1 on first run, 0 after
 const doc = await users.findOneAndUpdate(
   { name: "Cy" },
   { $inc: { age: 1 } },
-  { returnDocument: "after", projection: { _id: 0 } }
+  { returnDocument: "after", projection: { _id: 0 } },
 );
 // driver v6+ returns the document directly (or null), not { value }
 // { name: 'Cy', email: 'cy@x.com', age: 42 }
@@ -356,8 +383,12 @@ const doc = await users.findOneAndUpdate(
 await users.updateOne({ name: "Asha" }, { $push: { tags: "x" } });
 await users.updateOne({ name: "Asha" }, { $addToSet: { tags: "y" } });
 await users.updateOne({ name: "Asha" }, { $pull: { tags: "x" } });
-await users.updateOne({ "items.sku": "A1" }, { $set: { "items.$.qty": 5 } });           // first matching element
-await users.updateOne({ _id }, { $set: { "items.$[e].qty": 0 } }, { arrayFilters: [{ "e.qty": { $lt: 0 } }] });
+await users.updateOne({ "items.sku": "A1" }, { $set: { "items.$.qty": 5 } }); // first matching element
+await users.updateOne(
+  { _id },
+  { $set: { "items.$[e].qty": 0 } },
+  { arrayFilters: [{ "e.qty": { $lt: 0 } }] },
+);
 ```
 
 Do not use two operators on the same path in one update (`$push` and `$addToSet` on `tags`): the server reports a conflict error.
@@ -365,7 +396,9 @@ Do not use two operators on the same path in one update (`$push` and `$addToSet`
 ### Pipeline updates
 
 ```js
-await users.updateOne({ _id }, [{ $set: { fullName: { $concat: ["$first", " ", "$last"] } } }]);
+await users.updateOne({ _id }, [
+  { $set: { fullName: { $concat: ["$first", " ", "$last"] } } },
+]);
 ```
 
 ---
@@ -373,10 +406,10 @@ await users.updateOne({ _id }, [{ $set: { fullName: { $concat: ["$first", " ", "
 ## 10. Delete operations
 
 ```js
-await users.deleteOne({ email: "d@x.com" });        // { acknowledged: true, deletedCount: 1 }
+await users.deleteOne({ email: "d@x.com" }); // { acknowledged: true, deletedCount: 1 }
 await users.deleteMany({ active: false });
-await users.findOneAndDelete({ name: "Ben" });      // returns the deleted doc
-await users.drop();                                 // whole collection (and indexes)
+await users.findOneAndDelete({ name: "Ben" }); // returns the deleted doc
+await users.drop(); // whole collection (and indexes)
 ```
 
 `deleteMany({})` removes all documents but keeps the collection and indexes (slower than `drop()` for large data).
@@ -412,10 +445,10 @@ await users.find().forEach((d) => console.log(d._id));
 ### 11.2 Tuning
 
 ```js
-users.find().batchSize(500);           // docs per round trip
-users.find().maxTimeMS(2000);          // server aborts long queries
-users.find().hint({ email: 1 });       // force an index
-users.find().allowDiskUse(true);       // for big sorts
+users.find().batchSize(500); // docs per round trip
+users.find().maxTimeMS(2000); // server aborts long queries
+users.find().hint({ email: 1 }); // force an index
+users.find().allowDiskUse(true); // for big sorts
 ```
 
 ### 11.3 Always close early-exited cursors
@@ -424,7 +457,9 @@ If you stop iterating before the end (a `break`), close it to free the server re
 
 ```js
 const cursor = users.find();
-for await (const d of cursor) { if (found(d)) break; }
+for await (const d of cursor) {
+  if (found(d)) break;
+}
 await cursor.close();
 ```
 
@@ -449,7 +484,11 @@ app.get("/export", async (req, res) => {
 Use `skip/limit` for small pages and **range queries** (keyset) for large ones, as described in `19-mongodb-best-practices.md`:
 
 ```js
-const page = await posts.find({ _id: { $lt: lastId } }).sort({ _id: -1 }).limit(20).toArray();
+const page = await posts
+  .find({ _id: { $lt: lastId } })
+  .sort({ _id: -1 })
+  .limit(20)
+  .toArray();
 ```
 
 ---
@@ -459,25 +498,54 @@ const page = await posts.find({ _id: { $lt: lastId } }).sort({ _id: -1 }).limit(
 `collection.aggregate(pipeline)` returns a cursor.
 
 ```js
-const out = await users.aggregate([
-  { $group: { _id: { $gte: ["$age", 30] }, n: { $sum: 1 }, avg: { $avg: "$age" } } },
-  { $sort: { _id: 1 } },
-]).toArray();
+const out = await users
+  .aggregate([
+    {
+      $group: {
+        _id: { $gte: ["$age", 30] },
+        n: { $sum: 1 },
+        avg: { $avg: "$age" },
+      },
+    },
+    { $sort: { _id: 1 } },
+  ])
+  .toArray();
 // [ { _id: false, n: 2, avg: 23 }, { _id: true, n: 2, avg: 36 } ]
 ```
 
 A more realistic pipeline (orders by customer, joined with users):
 
 ```js
-const top = await db.collection("orders").aggregate([
-  { $match: { status: "paid", createdAt: { $gte: new Date("2026-01-01") } } },
-  { $group: { _id: "$userId", total: { $sum: "$amount" }, orders: { $sum: 1 } } },
-  { $sort: { total: -1 } },
-  { $limit: 5 },
-  { $lookup: { from: "users", localField: "_id", foreignField: "_id", as: "user" } },
-  { $unwind: "$user" },
-  { $project: { _id: 0, name: "$user.name", total: 1, orders: 1 } },
-], { allowDiskUse: true, maxTimeMS: 10_000 }).toArray();
+const top = await db
+  .collection("orders")
+  .aggregate(
+    [
+      {
+        $match: { status: "paid", createdAt: { $gte: new Date("2026-01-01") } },
+      },
+      {
+        $group: {
+          _id: "$userId",
+          total: { $sum: "$amount" },
+          orders: { $sum: 1 },
+        },
+      },
+      { $sort: { total: -1 } },
+      { $limit: 5 },
+      {
+        $lookup: {
+          from: "users",
+          localField: "_id",
+          foreignField: "_id",
+          as: "user",
+        },
+      },
+      { $unwind: "$user" },
+      { $project: { _id: 0, name: "$user.name", total: 1, orders: 1 } },
+    ],
+    { allowDiskUse: true, maxTimeMS: 10_000 },
+  )
+  .toArray();
 ```
 
 Tips:
@@ -506,15 +574,34 @@ console.log(plan.queryPlanner.winningPlan);
 `bulkWrite` sends many mixed operations in one round trip.
 
 ```js
-const res = await users.bulkWrite([
-  { insertOne: { document: { name: "E", email: "e@x.com", age: 50 } } },
-  { updateOne: { filter: { name: "E" }, update: { $set: { age: 51 } } } },
-  { updateMany: { filter: { age: { $lt: 18 } }, update: { $set: { minor: true } } } },
-  { replaceOne: { filter: { name: "F" }, replacement: { name: "F", age: 1 }, upsert: true } },
-  { deleteOne: { filter: { name: "Dee" } } },
-], { ordered: false });
+const res = await users.bulkWrite(
+  [
+    { insertOne: { document: { name: "E", email: "e@x.com", age: 50 } } },
+    { updateOne: { filter: { name: "E" }, update: { $set: { age: 51 } } } },
+    {
+      updateMany: {
+        filter: { age: { $lt: 18 } },
+        update: { $set: { minor: true } },
+      },
+    },
+    {
+      replaceOne: {
+        filter: { name: "F" },
+        replacement: { name: "F", age: 1 },
+        upsert: true,
+      },
+    },
+    { deleteOne: { filter: { name: "Dee" } } },
+  ],
+  { ordered: false },
+);
 
-console.log(res.insertedCount, res.modifiedCount, res.deletedCount, res.upsertedCount);
+console.log(
+  res.insertedCount,
+  res.modifiedCount,
+  res.deletedCount,
+  res.upsertedCount,
+);
 ```
 
 - `ordered: true` (default) stops at the first error; `false` runs all and reports errors together (faster, parallelizable).
@@ -538,10 +625,14 @@ async function transfer(from, to, amount) {
       const debit = await accounts.updateOne(
         { _id: from, balance: { $gte: amount } },
         { $inc: { balance: -amount } },
-        { session }
+        { session },
       );
       if (debit.modifiedCount === 0) throw new Error("insufficient funds");
-      await accounts.updateOne({ _id: to }, { $inc: { balance: amount } }, { session });
+      await accounts.updateOne(
+        { _id: to },
+        { $inc: { balance: amount } },
+        { session },
+      );
     });
   } finally {
     await session.endSession();
@@ -599,14 +690,14 @@ MongoDB documents are atomic on their own. If you embed related data in one docu
 
 ### 15.1 Error classes
 
-| Class | When |
-|---|---|
-| `MongoServerError` | The server rejected the command (duplicate key, validation, auth) |
-| `MongoServerSelectionError` | No suitable server within `serverSelectionTimeoutMS` |
-| `MongoNetworkError` / `MongoNetworkTimeoutError` | Connection problems |
-| `MongoBulkWriteError` | `bulkWrite` / `insertMany` partial failures |
-| `MongoParseError`, `MongoInvalidArgumentError` | Bad URI or arguments |
-| `MongoNotConnectedError`, `MongoTopologyClosedError` | Using a closed client |
+| Class                                                | When                                                              |
+| ---------------------------------------------------- | ----------------------------------------------------------------- |
+| `MongoServerError`                                   | The server rejected the command (duplicate key, validation, auth) |
+| `MongoServerSelectionError`                          | No suitable server within `serverSelectionTimeoutMS`              |
+| `MongoNetworkError` / `MongoNetworkTimeoutError`     | Connection problems                                               |
+| `MongoBulkWriteError`                                | `bulkWrite` / `insertMany` partial failures                       |
+| `MongoParseError`, `MongoInvalidArgumentError`       | Bad URI or arguments                                              |
+| `MongoNotConnectedError`, `MongoTopologyClosedError` | Using a closed client                                             |
 
 ### 15.2 Duplicate key (11000)
 
@@ -617,7 +708,7 @@ try {
   await users.insertOne({ name: "Dup", email: "asha@x.com" });
 } catch (err) {
   if (err instanceof MongoServerError && err.code === 11000) {
-    console.log(err.keyValue);   // { email: 'asha@x.com' }
+    console.log(err.keyValue); // { email: 'asha@x.com' }
     // respond with 409 Conflict
   } else {
     throw err;
@@ -629,22 +720,28 @@ Real output: `true 11000 {"email":"asha@x.com"}`.
 
 ### 15.3 Common codes
 
-| Code | Meaning |
-|---|---|
-| 11000 | Duplicate key |
-| 121 | Document failed validation |
-| 13 | Unauthorized |
-| 18 | Authentication failed |
-| 50 | MaxTimeMSExpired |
-| 112 | WriteConflict (retry the transaction) |
-| 286 | Change stream history lost |
+| Code  | Meaning                               |
+| ----- | ------------------------------------- |
+| 11000 | Duplicate key                         |
+| 121   | Document failed validation            |
+| 13    | Unauthorized                          |
+| 18    | Authentication failed                 |
+| 50    | MaxTimeMSExpired                      |
+| 112   | WriteConflict (retry the transaction) |
+| 286   | Change stream history lost            |
 
 ### 15.4 Labels
 
 ```js
-if (err.hasErrorLabel("TransientTransactionError")) { /* retry the whole transaction */ }
-if (err.hasErrorLabel("UnknownTransactionCommitResult")) { /* retry commit */ }
-if (err.hasErrorLabel("RetryableWriteError")) { /* driver retries once automatically */ }
+if (err.hasErrorLabel("TransientTransactionError")) {
+  /* retry the whole transaction */
+}
+if (err.hasErrorLabel("UnknownTransactionCommitResult")) {
+  /* retry commit */
+}
+if (err.hasErrorLabel("RetryableWriteError")) {
+  /* driver retries once automatically */
+}
 ```
 
 ### 15.5 Fail fast on startup
@@ -663,8 +760,12 @@ try {
 
 ```js
 app.use((err, req, res, next) => {
-  if (err?.code === 11000) return res.status(409).json({ error: "Already exists", fields: err.keyValue });
-  if (err?.code === 121) return res.status(400).json({ error: "Validation failed" });
+  if (err?.code === 11000)
+    return res
+      .status(409)
+      .json({ error: "Already exists", fields: err.keyValue });
+  if (err?.code === 121)
+    return res.status(400).json({ error: "Validation failed" });
   console.error(err);
   res.status(500).json({ error: "Internal error" });
 });
@@ -674,7 +775,10 @@ app.use((err, req, res, next) => {
 
 ```js
 for (const sig of ["SIGINT", "SIGTERM"]) {
-  process.on(sig, async () => { await client.close(); process.exit(0); });
+  process.on(sig, async () => {
+    await client.close();
+    process.exit(0);
+  });
 }
 ```
 
@@ -683,15 +787,18 @@ for (const sig of ["SIGINT", "SIGTERM"]) {
 ## 16. Indexes
 
 ```js
-await users.createIndex({ email: 1 }, { unique: true });                      // 'email_1'
-await users.createIndex({ lastName: 1, firstName: 1 });                       // compound
-await users.createIndex({ createdAt: 1 }, { expireAfterSeconds: 3600 });     // TTL
-await users.createIndex({ status: 1 }, { partialFilterExpression: { active: true } });
+await users.createIndex({ email: 1 }, { unique: true }); // 'email_1'
+await users.createIndex({ lastName: 1, firstName: 1 }); // compound
+await users.createIndex({ createdAt: 1 }, { expireAfterSeconds: 3600 }); // TTL
+await users.createIndex(
+  { status: 1 },
+  { partialFilterExpression: { active: true } },
+);
 await posts.createIndex({ title: "text", body: "text" });
 await users.createIndexes([{ key: { a: 1 } }, { key: { b: -1 } }]);
 
 const list = await users.indexes();
-console.log(list.map((i) => i.name));          // [ '_id_', 'email_1' ]
+console.log(list.map((i) => i.name)); // [ '_id_', 'email_1' ]
 
 await users.dropIndex("email_1");
 ```
@@ -716,11 +823,15 @@ Requires a replica set. Full coverage is in `15-mongodb-change-streams.md`; the 
 ```js
 const stream = orders.watch(
   [{ $match: { operationType: { $in: ["insert", "update"] } } }],
-  { fullDocument: "updateLookup" }
+  { fullDocument: "updateLookup" },
 );
 
 for await (const change of stream) {
-  console.log(change.operationType, change.documentKey._id, change.fullDocument);
+  console.log(
+    change.operationType,
+    change.documentKey._id,
+    change.fullDocument,
+  );
   await saveToken(stream.resumeToken);
 }
 ```
@@ -755,11 +866,16 @@ interface User {
 
 const users: Collection<User> = client.db("shop").collection<User>("users");
 
-const u = await users.findOne({ email: "a@x.com" });   // User | null
+const u = await users.findOne({ email: "a@x.com" }); // User | null
 u?.name;
 
-await users.insertOne({ name: "A", email: "a@x.com", tags: [], createdAt: new Date() });  // _id optional on insert
-await users.updateOne({ _id: u!._id }, { $set: { age: 31 } });                              // checked against User
+await users.insertOne({
+  name: "A",
+  email: "a@x.com",
+  tags: [],
+  createdAt: new Date(),
+}); // _id optional on insert
+await users.updateOne({ _id: u!._id }, { $set: { age: 31 } }); // checked against User
 ```
 
 Use `OptionalId<User>` for inserts and `WithId<User>` for documents read back.
@@ -804,7 +920,10 @@ shop-api/
 import { MongoClient } from "mongodb";
 import { env } from "../config/env.js";
 
-const client = new MongoClient(env.MONGODB_URI, { maxPoolSize: 20, appName: "shop-api" });
+const client = new MongoClient(env.MONGODB_URI, {
+  maxPoolSize: 20,
+  appName: "shop-api",
+});
 let db;
 
 export async function connect() {
@@ -850,7 +969,11 @@ export async function create(data) {
   return { _id: insertedId, ...doc };
 }
 export const list = ({ limit = 20, after } = {}) =>
-  col().find(after ? { _id: { $gt: new ObjectId(after) } } : {}).sort({ _id: 1 }).limit(limit).toArray();
+  col()
+    .find(after ? { _id: { $gt: new ObjectId(after) } } : {})
+    .sort({ _id: 1 })
+    .limit(limit)
+    .toArray();
 ```
 
 ### server.js
@@ -896,7 +1019,9 @@ const client = new MongoClient(rs.getUri());
 
 ```js
 const client = new MongoClient(uri, { monitorCommands: true });
-client.on("commandStarted", (e) => console.log(e.commandName, JSON.stringify(e.command).slice(0, 200)));
+client.on("commandStarted", (e) =>
+  console.log(e.commandName, JSON.stringify(e.command).slice(0, 200)),
+);
 ```
 
 - Slow queries: `db.setProfilingLevel(1, { slowms: 100 })` in mongosh, then inspect `system.profile`.
@@ -928,33 +1053,43 @@ const client = new MongoClient(uri, { maxPoolSize: 20 });
 await client.connect();
 const col = client.db("app").collection("things");
 
-await col.insertOne({ a: 1 });                       // { insertedId }
+await col.insertOne({ a: 1 }); // { insertedId }
 await col.insertMany([{ a: 2 }, { a: 3 }]);
 await col.findOne({ _id: new ObjectId(id) });
-await col.find({ a: { $gt: 1 } }).sort({ a: -1 }).limit(10).toArray();
+await col
+  .find({ a: { $gt: 1 } })
+  .sort({ a: -1 })
+  .limit(10)
+  .toArray();
 await col.updateOne({ a: 1 }, { $set: { b: 2 } }, { upsert: true });
 await col.findOneAndUpdate(f, u, { returnDocument: "after" });
 await col.deleteMany({ a: { $lt: 0 } });
 await col.countDocuments(filter);
-await col.aggregate([{ $match: {} }, { $group: { _id: "$k", n: { $sum: 1 } } }]).toArray();
+await col
+  .aggregate([{ $match: {} }, { $group: { _id: "$k", n: { $sum: 1 } } }])
+  .toArray();
 await col.bulkWrite(ops, { ordered: false });
 await col.createIndex({ k: 1 }, { unique: true });
 
-for await (const doc of col.find()) { /* stream */ }
+for await (const doc of col.find()) {
+  /* stream */
+}
 
 const s = client.startSession();
-await s.withTransaction(async () => { await col.updateOne(f, u, { session: s }); });
+await s.withTransaction(async () => {
+  await col.updateOne(f, u, { session: s });
+});
 await s.endSession();
 
 const cs = col.watch([{ $match: { operationType: "insert" } }]);
 await client.close();
 ```
 
-| Error | Meaning |
-|---|---|
-| code 11000 | duplicate key |
-| code 121 | validation failed |
-| MongoServerSelectionError | cannot reach server |
+| Error                           | Meaning               |
+| ------------------------------- | --------------------- |
+| code 11000                      | duplicate key         |
+| code 121                        | validation failed     |
+| MongoServerSelectionError       | cannot reach server   |
 | TransientTransactionError label | retry the transaction |
 
 ---
@@ -967,6 +1102,7 @@ await client.close();
 <summary>Answer</summary>
 
 The client owns a connection pool and server monitoring. Creating one per request opens many connections, slows requests, and can exhaust server connection limits. Create one at startup, share it, and close it on shutdown.
+
 </details>
 
 **2. `findOne({ _id: req.params.id })` returns `null` even though the document exists. Why?**
@@ -975,6 +1111,7 @@ The client owns a connection pool and server monitoring. Creating one per reques
 <summary>Answer</summary>
 
 `_id` is an `ObjectId`, but the query used a string. Convert with `new ObjectId(req.params.id)` (after checking `ObjectId.isValid`).
+
 </details>
 
 **3. What does `find()` return, and how do you read large results without loading everything into memory?**
@@ -983,6 +1120,7 @@ The client owns a connection pool and server monitoring. Creating one per reques
 <summary>Answer</summary>
 
 It returns a `FindCursor`, a lazy handle. Iterate with `for await (const doc of cursor)` so documents are streamed in batches, rather than `toArray()` which loads them all.
+
 </details>
 
 **4. What does `withTransaction` do that manual transactions do not?**
@@ -991,6 +1129,7 @@ It returns a `FindCursor`, a lazy handle. Iterate with `for await (const doc of 
 <summary>Answer</summary>
 
 It starts the transaction, runs the callback, commits, aborts on errors, and automatically retries the callback on `TransientTransactionError` and the commit on `UnknownTransactionCommitResult`. Because it may re-run the callback, the callback must be free of non-idempotent side effects.
+
 </details>
 
 **5. What is the most common bug inside a transaction callback?**
@@ -999,6 +1138,7 @@ It starts the transaction, runs the callback, commits, aborts on errors, and aut
 <summary>Answer</summary>
 
 Forgetting to pass `{ session }` to an operation. That operation then runs outside the transaction and is not rolled back on failure.
+
 </details>
 
 **6. How do you detect and respond to a duplicate-key error?**
@@ -1007,6 +1147,7 @@ Forgetting to pass `{ session }` to an operation. That operation then runs outsi
 <summary>Answer</summary>
 
 Catch the error and check `err instanceof MongoServerError && err.code === 11000`. `err.keyValue` shows the conflicting field and value (for example `{ email: "asha@x.com" }`). An API typically responds with HTTP 409.
+
 </details>
 
 **7. What is the difference between `countDocuments` and `estimatedDocumentCount`?**
@@ -1015,6 +1156,7 @@ Catch the error and check `err instanceof MongoServerError && err.code === 11000
 <summary>Answer</summary>
 
 `countDocuments(filter)` runs an actual query and is exact, supporting filters. `estimatedDocumentCount()` reads collection metadata, is fast, accepts no filter, and may be slightly off after unclean shutdowns or on sharded clusters with orphan documents.
+
 </details>
 
 **8. Explain `ordered: false` in `insertMany` and `bulkWrite`.**
@@ -1023,6 +1165,7 @@ Catch the error and check `err instanceof MongoServerError && err.code === 11000
 <summary>Answer</summary>
 
 By default operations run in order and stop at the first error. With `ordered: false` the server continues past failures, executes the rest (possibly in parallel), and reports all errors at the end in a `MongoBulkWriteError`. It is faster and suited to imports where partial success is acceptable.
+
 </details>
 
 **9. What are the differences between the official driver and Mongoose, and where do you find Mongoose notes?**
@@ -1031,6 +1174,7 @@ By default operations run in order and stop at the first error. With `ordered: f
 <summary>Answer</summary>
 
 The driver is a thin client with no schemas; Mongoose adds schemas, validation, hooks, and populate on top of it. Use the driver for control and minimal overhead, Mongoose for structured CRUD apps. Mongoose is covered in `../Express/10-express-mongodb-and-mongoose.md`.
+
 </details>
 
 **10. How would you structure a Node project so database code stays testable?**
@@ -1039,4 +1183,5 @@ The driver is a thin client with no schemas; Mongoose adds schemas, validation, 
 <summary>Answer</summary>
 
 Create the client once in `db/client.js`, manage indexes in `db/indexes.js`, put queries in repository modules, business logic and transactions in services, and keep routes thin. Tests can use `mongodb-memory-server` (a replica set variant for transactions) or stub the repositories.
+
 </details>
