@@ -1,0 +1,808 @@
+# Schema Design and Normalization in PostgreSQL
+
+### Concepts explained step by step, from the basics to advanced
+
+---
+
+A good schema makes wrong data impossible and common queries cheap. This note builds on the sample schema (`customers`, `products`, `orders`, `order_items`) from note 00 and adds a few extra tables to illustrate patterns. Every DDL snippet below was run on PostgreSQL 18.4 in a scratch database unless marked "unverified locally". Outputs are copied from those runs.
+
+## Table of Contents
+
+1. [Entities, Relationships and ER Modeling](#1-entities-relationships-and-er-modeling)
+2. [Choosing Columns and Types](#2-choosing-columns-and-types)
+3. [Constraints: The Database as a Gatekeeper](#3-constraints-the-database-as-a-gatekeeper)
+4. [Normalization: 1NF, 2NF, 3NF and BCNF](#4-normalization-1nf-2nf-3nf-and-bcnf)
+5. [One-to-Many and One-to-One](#5-one-to-many-and-one-to-one)
+6. [Many-to-Many and Junction Tables](#6-many-to-many-and-junction-tables)
+7. [Self-Referencing Tables and Hierarchies](#7-self-referencing-tables-and-hierarchies)
+8. [Foreign Key Actions](#8-foreign-key-actions)
+9. [Polymorphic Associations](#9-polymorphic-associations)
+10. [Surrogate vs Natural Keys](#10-surrogate-vs-natural-keys)
+11. [UUID v4 vs UUID v7 vs bigint](#11-uuid-v4-vs-uuid-v7-vs-bigint)
+12. [Soft Deletes and Audit Columns](#12-soft-deletes-and-audit-columns)
+13. [Naming Conventions](#13-naming-conventions)
+14. [Denormalization Trade-offs](#14-denormalization-trade-offs)
+15. [Multi-Tenancy](#15-multi-tenancy)
+16. [EAV vs JSONB](#16-eav-vs-jsonb)
+17. [Evolving a Schema Safely](#17-evolving-a-schema-safely)
+18. [Quick Cheat Sheet](#quick-cheat-sheet)
+19. [Practice Questions](#practice-questions)
+
+---
+
+## 1. Entities, Relationships and ER Modeling
+
+Start from the business nouns, not from tables:
+
+1. **Entities**: things you store facts about (customer, product, order).
+2. **Attributes**: facts about an entity (email, price).
+3. **Relationships**: how entities connect, with *cardinality* (how many on each side) and *optionality* (must it exist?).
+
+Questions to ask for each pair of entities:
+
+| Question | Example answer | Resulting design |
+|----------|----------------|------------------|
+| Can one A have many B? Can one B have many A? | A customer has many orders; an order has one customer | one-to-many: FK on the "many" side |
+| Both directions many? | A product is in many orders and an order has many products | many-to-many: junction table (`order_items`) |
+| Is the link optional? | An order must have a customer | FK column `NOT NULL` |
+| Does the link carry its own data? | quantity and price per order line | junction table gets extra columns |
+
+The sample schema as an ER sketch:
+
+```
+customers 1 ---- * orders 1 ---- * order_items * ---- 1 products
+```
+
+`order_items` is a junction table that turned out to carry real data (`quantity`, `unit_price`). That is typical: when a relationship has attributes, it is an entity in its own right.
+
+Modeling workflow that works in practice:
+
+1. Write user stories or screens ("show my order history").
+2. List nouns and verbs; nouns become tables, verbs become relationships.
+3. Decide keys and cardinalities, then add `NOT NULL` and `CHECK` rules.
+4. Normalize to third normal form first. Denormalize later, only for measured reasons.
+5. Write the queries your app needs and check each one has an obvious index (note 09).
+
+Full-stack tip: draw the model in a tool (dbdiagram.io, drawSQL, Mermaid `erDiagram` in Markdown), then keep the migration files (not the diagram) as the source of truth.
+
+## 2. Choosing Columns and Types
+
+| Data | Recommended type | Avoid |
+|------|------------------|-------|
+| Surrogate key | `bigint generated always as identity` (or uuid) | `serial` in new code, `int` for tables that may grow |
+| Free text | `text` | `varchar(255)` by habit; `char(n)` (pads with spaces) |
+| Short bounded text | `text` with `CHECK (length(x) <= n)` | arbitrary `varchar` limits that need migrations |
+| Money | `numeric(12,2)` or integer cents plus `currency` | `float`, `money` |
+| Instant | `timestamptz` | `timestamp` without zone |
+| Calendar date | `date` | storing dates as text |
+| Boolean | `boolean not null default false` | `'Y'/'N'`, 0/1 integers |
+| Status with few fixed values | `text` + `CHECK`, enum type, or lookup table (see section 3) | free text without constraint |
+| Flexible attributes | `jsonb` | `json` (no indexing, reparsed each time) |
+| IP address | `inet` | text |
+| Unique id | `uuid` | `char(36)` |
+
+`varchar(n)` and `text` perform identically in PostgreSQL; the length limit is only a check. That is why `text` is the default choice.
+
+Identity columns (SQL standard) replace `serial`:
+
+```sql
+create table i (id int generated always as identity primary key);
+insert into i(id) values (5);
+-- ERROR:  cannot insert a non-DEFAULT value into column "id"
+-- HINT:  Use OVERRIDING SYSTEM VALUE to override.
+```
+
+`generated always` prevents accidental manual ids; `generated by default as identity` allows explicit ids (useful for data imports, then reset the sequence).
+
+Generated (computed) columns keep derived values consistent:
+
+```sql
+alter table order_items
+  add column line_total numeric generated always as (quantity * unit_price) stored;
+select id, line_total from order_items order by id limit 3;
+```
+
+| id | line_total |
+|----|------------|
+| 1  | 1200.00    |
+| 2  | 25.50      |
+| 3  | 350.00     |
+
+PostgreSQL 18 also supports `virtual` generated columns (computed at read time, the default for `generated always as (...)`). Stored ones, as above, are the form that was run here.
+
+## 3. Constraints: The Database as a Gatekeeper
+
+Application validation can be bypassed (a second service, a migration, a console session). Constraints cannot.
+
+| Constraint | Enforces |
+|------------|----------|
+| `PRIMARY KEY` | unique + not null; one per table; creates a unique index |
+| `UNIQUE` | no duplicates (many NULLs allowed unless `NULLS NOT DISTINCT`, PG 15+) |
+| `NOT NULL` | value required |
+| `CHECK` | arbitrary row-level predicate |
+| `FOREIGN KEY` | referenced row must exist |
+| `EXCLUDE` | no two rows conflict under given operators (ranges, note 13) |
+
+```sql
+create table products (
+  id       bigint generated always as identity primary key,
+  name     text not null,
+  category text not null,
+  price    numeric(10,2) not null check (price >= 0),
+  stock    int not null default 0 check (stock >= 0)
+);
+```
+
+Check constraint with a closed set of values:
+
+```sql
+alter table orders add constraint orders_status_chk
+  check (status in ('pending','paid','shipped','cancelled'));
+update orders set status = 'lost' where id = 1;
+-- ERROR:  new row for relation "orders" violates check constraint "orders_status_chk"
+-- DETAIL:  Failing row contains (1, 1, lost, 1225.50, 2024-05-01 15:30:00+05:30).
+```
+
+Choosing between `CHECK`, `ENUM` and a lookup table for statuses:
+
+| Option | Pros | Cons |
+|--------|------|------|
+| `text` + `CHECK ... IN` | simple, easy to change with `ALTER TABLE` | list repeated per table |
+| `CREATE TYPE ... AS ENUM` | compact, ordered, named type | adding values is easy, removing/renaming is awkward (see note 13) |
+| Lookup table + FK | extra data per status (label, sort order, flags); editable at runtime | extra join |
+
+A small closed set that changes with code releases is fine as `CHECK`. A set an admin edits belongs in a lookup table.
+
+Constraint names matter: unnamed constraints get names like `orders_status_check`; name them so error messages and migrations are readable. Applications can map `constraint_name` from the error (`SQLSTATE 23505` unique violation, `23503` FK violation, `23514` check violation) to friendly messages.
+
+Deferrable constraints let you break a rule temporarily inside a transaction: `foreign key (...) references ... deferrable initially deferred`. Useful for swapping unique values or inserting circular references.
+
+Adding a constraint to a large table without a long lock:
+
+```sql
+alter table orders add constraint orders_total_nonneg check (total >= 0) not valid;  -- instant
+alter table orders validate constraint orders_total_nonneg;                          -- scans, but only a light lock
+```
+
+## 4. Normalization: 1NF, 2NF, 3NF and BCNF
+
+Normalization removes redundancy so that each fact is stored once. Redundancy causes three anomalies:
+
+- **Update anomaly**: change a customer's name in one row but not others.
+- **Insert anomaly**: cannot record a product until someone orders it.
+- **Delete anomaly**: deleting the last order of a customer erases the customer.
+
+### First normal form (1NF): atomic values, no repeating groups
+
+Bad: a comma-separated list in a column.
+
+```sql
+create table bad_orders (id int primary key, customer text, product_names text);
+insert into bad_orders values (1, 'Asha', 'Laptop,Mouse');
+select * from bad_orders where product_names like '%Mouse%';
+```
+
+| id | customer | product_names |
+|----|----------|---------------|
+| 1  | Asha     | Laptop,Mouse  |
+
+This works until `'Mousepad'` exists (it also matches), until you need a count of products per order, or a foreign key. Fix with a child table, which is exactly `order_items`. Arrays and `jsonb` do not violate 1NF *in practice* for genuinely atomic-to-the-application values (tags, preferences), but you lose foreign keys and join-based queries, so use them consciously (section 16).
+
+### Second normal form (2NF): no partial dependency on part of a composite key
+
+Table with key `(order_id, product_id)`:
+
+```sql
+create table order_lines_bad (
+  order_id int, product_id int,
+  product_name text,      -- depends only on product_id: partial dependency
+  customer_name text,     -- depends only on order_id: partial dependency
+  qty int,
+  primary key (order_id, product_id)
+);
+```
+
+`product_name` belongs in `products`, `customer_name` in `customers` via `orders`. Only `qty` (and `unit_price`, the price at that moment) depends on the whole key.
+
+### Third normal form (3NF): no transitive dependency
+
+If `orders` stored `customer_id` **and** `customer_country`, then `country` depends on `customer_id`, which depends on the order id: a transitive dependency. Move `country` to `customers`. A memory aid: *every non-key column depends on the key, the whole key, and nothing but the key.*
+
+### Boyce-Codd normal form (BCNF)
+
+BCNF tightens 3NF: for every functional dependency `X -> Y`, X must be a superkey. Violations are rare and arise with overlapping candidate keys. Example: a table `tutoring(student, subject, tutor)` where each tutor teaches exactly one subject (`tutor -> subject`), but a student may have several tutors. Key is `(student, subject)` or `(student, tutor)`; `tutor -> subject` has a non-key determinant. Fix: split into `tutor_subject(tutor, subject)` and `student_tutor(student, tutor)`.
+
+Practical approach: design to 3NF; it is also usually BCNF. Mention 4NF/5NF (multi-valued and join dependencies) only to know that independent many-to-many facts should not live in one table (store `employee_skills` and `employee_languages` separately, not as a cross product).
+
+Common mistakes:
+
+- "Normalizing" lookup values like country codes into a table without need, then joining everywhere. A `CHECK` or a reference table is justified only if you need attributes or admin editing.
+- Storing derived values (`order.total`) without a plan to keep them in sync. In the sample schema `orders.total` is a deliberate denormalization (section 14).
+- Recording **current** product price in `order_items` is *not* redundancy: `unit_price` is a historical fact (price at purchase time). Joining to `products.price` would make old invoices change.
+
+## 5. One-to-Many and One-to-One
+
+One-to-many: put the foreign key on the many side.
+
+```sql
+create table orders (
+  id          bigint generated always as identity primary key,
+  customer_id bigint not null references customers(id),
+  status      text not null default 'pending',
+  total       numeric(12,2) not null default 0,
+  created_at  timestamptz not null default now()
+);
+create index orders_customer_id_idx on orders(customer_id);
+```
+
+PostgreSQL does **not** automatically index foreign key columns. Index them yourself (note 09); otherwise `delete from customers` scans `orders`, and joins from parent to children are slow.
+
+One-to-one: a second table sharing the primary key, or an FK with `UNIQUE`.
+
+```sql
+create table customer_profiles (
+  customer_id bigint primary key references customers(id) on delete cascade,
+  bio         text,
+  avatar_url  text
+);
+```
+
+Use it to split rarely used or large columns, or to isolate sensitive data with different permissions. Do not split "just because"; a wide table is fine in PostgreSQL because large values are stored out of line (TOAST).
+
+## 6. Many-to-Many and Junction Tables
+
+```sql
+create table tags (
+  id   bigint generated always as identity primary key,
+  name text not null unique
+);
+create table product_tags (
+  product_id bigint not null references products(id) on delete cascade,
+  tag_id     bigint not null references tags(id)     on delete cascade,
+  primary key (product_id, tag_id)
+);
+insert into tags(name) values ('sale'), ('new');
+insert into product_tags values (1, 1), (1, 2), (2, 1);
+insert into product_tags values (1, 1);
+-- ERROR:  duplicate key value violates unique constraint "product_tags_pkey"
+-- DETAIL:  Key (product_id, tag_id)=(1, 1) already exists.
+```
+
+The composite primary key prevents duplicate links and provides an index for lookups by `product_id`. For lookups by `tag_id` add a second index `(tag_id, product_id)`.
+
+```sql
+select p.name, array_agg(t.name order by t.name) as tags
+from products p
+join product_tags pt on pt.product_id = p.id
+join tags t on t.id = pt.tag_id
+group by p.name order by 1;
+```
+
+| name   | tags       |
+|--------|------------|
+| Laptop | {new,sale} |
+| Mouse  | {sale}     |
+
+Rules of thumb:
+
+- A junction table's primary key is either the pair of FKs or a surrogate id plus a unique constraint on the pair. Use the surrogate when other tables reference the link (as `order_items` could be).
+- If the link has attributes (quantity, role, start date), add them to the junction table.
+- If the same pair may legitimately repeat over time (an employee holds the same role twice in different periods), include a date range or use an exclusion constraint (note 13).
+
+## 7. Self-Referencing Tables and Hierarchies
+
+Adjacency list: a row points to its parent.
+
+```sql
+create table categories (
+  id        bigint generated always as identity primary key,
+  name      text not null,
+  parent_id bigint references categories(id) on delete restrict
+);
+insert into categories(name, parent_id)
+values ('Root', null), ('Electronics', 1), ('Laptops', 2), ('Phones', 2), ('Furniture', 1);
+```
+
+Read the whole tree with a recursive CTE:
+
+```sql
+with recursive tree as (
+  select id, name, parent_id, name::text as path, 0 as depth
+  from categories where parent_id is null
+  union all
+  select c.id, c.name, c.parent_id, t.path || ' > ' || c.name, t.depth + 1
+  from categories c join tree t on c.parent_id = t.id
+)
+select id, depth, path from tree order by path;
+```
+
+| id | depth | path                         |
+|----|-------|------------------------------|
+| 1  | 0     | Root                         |
+| 2  | 1     | Root > Electronics           |
+| 3  | 2     | Root > Electronics > Laptops |
+| 4  | 2     | Root > Electronics > Phones  |
+| 5  | 1     | Root > Furniture             |
+
+Other hierarchy models:
+
+| Model | Read subtree | Move node | Notes |
+|-------|--------------|-----------|-------|
+| Adjacency list (`parent_id`) | recursive CTE | trivial | default choice; cycles must be prevented in app or trigger |
+| Materialized path (`path text`, or `ltree` extension) | `path like 'a.b.%'` / `ltree` operators with GiST | rewrite descendants | great for read-heavy trees |
+| Nested sets (`lft`, `rgt`) | one range query | very expensive | rarely worth it |
+| Closure table (`ancestor`, `descendant`, `depth`) | simple join | maintain rows | flexible, more storage |
+
+Guard against cycles in a recursive query by tracking visited ids in an array (`cycle` clause exists in PostgreSQL 14+: `cycle id set is_cycle using path`). A self-reference `parent_id = id` can be blocked with `check (parent_id <> id)`.
+
+Other self-reference examples: `employees.manager_id`, `comments.reply_to_id`, `orders.replaces_order_id`.
+
+## 8. Foreign Key Actions
+
+`ON DELETE` / `ON UPDATE` decide what happens to children.
+
+| Action | Effect |
+|--------|--------|
+| `NO ACTION` (default) | error at end of statement if children exist |
+| `RESTRICT` | error immediately; cannot be deferred |
+| `CASCADE` | delete/update children too |
+| `SET NULL` | child FK becomes NULL (column must be nullable) |
+| `SET DEFAULT` | child FK takes its default |
+
+Run example:
+
+```sql
+delete from customers where id = 1;
+-- ERROR:  update or delete on table "customers" violates foreign key constraint "orders_customer_id_fkey" on table "orders"
+-- DETAIL:  Key (id)=(1) is still referenced from table "orders".
+
+create table t_parent (id int primary key);
+create table t_child  (id int primary key, pid int references t_parent(id) on delete set null);
+insert into t_parent values (1); insert into t_child values (1, 1);
+delete from t_parent where id = 1;
+select * from t_child;
+```
+
+| id | pid    |
+|----|--------|
+| 1  | (null) |
+
+Guidance:
+
+- Financial and historical data (`orders`, `order_items`) should use the default restrictive behavior. Delete by status or soft-delete.
+- `CASCADE` suits true ownership: `product_tags`, `customer_profiles`, a draft's lines. Cascades can silently remove many rows; be sure that is what the business wants.
+- Cascading deletes need an index on the child FK column, or each delete scans the child table.
+
+## 9. Polymorphic Associations
+
+Problem: `comments` can attach to a product **or** an order. The common ORM approach (`commentable_type text, commentable_id bigint`) cannot have a foreign key, so orphans are possible. Better PostgreSQL options:
+
+**Option A: one nullable FK per target plus a check**
+
+```sql
+create table comments (
+  id         bigint generated always as identity primary key,
+  body       text not null,
+  product_id bigint references products(id),
+  order_id   bigint references orders(id),
+  constraint one_target check (num_nonnulls(product_id, order_id) = 1)
+);
+insert into comments(body, product_id) values ('great', 1);
+insert into comments(body, product_id, order_id) values ('bad', 1, 1);
+-- ERROR:  new row for relation "comments" violates check constraint "one_target"
+-- DETAIL:  Failing row contains (2, bad, 1, 1).
+```
+
+Full referential integrity, simple queries; the table gains one column per new target type. Use partial indexes (`create index on comments(product_id) where product_id is not null`).
+
+**Option B: a shared supertype table**
+
+Create `commentable(id)` that `products.id` and `orders.id` reference (or both inherit their id from it). Comments reference `commentable`. More joins, strongest integrity.
+
+**Option C: separate comment tables** (`product_comments`, `order_comments`). Cleanest constraints; some duplication.
+
+**Option D: generic `(type, id)` pair** as ORMs do. Keep it only when the number of target types is large and unbounded, and accept the lack of FK. Add a `CHECK (type in (...))` and clean orphans with jobs.
+
+## 10. Surrogate vs Natural Keys
+
+A **natural key** is a real-world attribute that identifies a row (email, ISBN, country code). A **surrogate key** is a meaningless generated value (`id`).
+
+| | Natural key | Surrogate key |
+|--|-------------|---------------|
+| Stability | can change (people change emails) | never changes |
+| Size | may be wide, composite | 8 bytes (bigint) or 16 (uuid) |
+| FK propagation | updates cascade everywhere | stable |
+| Meaning | readable | opaque |
+
+Recommended default: surrogate primary key **plus** a `UNIQUE` constraint on the natural identifier. `customers.email` is `unique` while `customers.id` is the key. For tiny stable reference data (ISO country codes `char(2)`, currency codes), a natural key is acceptable and avoids a join.
+
+Beware of treating gapless numbering as a feature of identity columns: sequences skip values on rollback, failed inserts and crashes.
+
+```sql
+create table s (id serial primary key, v int unique);
+insert into s(v) values (1);
+insert into s(v) values (1) on conflict do nothing;   -- INSERT 0 0, but the sequence advanced
+insert into s(v) values (2);
+select * from s;
+```
+
+| id | v |
+|----|---|
+| 1  | 1 |
+| 3  | 2 |
+
+If the business needs gapless invoice numbers (some tax jurisdictions), generate them in a transaction from a counter row with `SELECT ... FOR UPDATE`, and accept the serialization (note 11). Never expose raw sequential ids for resources where enumeration is a risk (see public ids in section 11).
+
+## 11. UUID v4 vs UUID v7 vs bigint
+
+| Key type | Size | Ordering | Notes |
+|----------|------|----------|-------|
+| `bigint` identity | 8 bytes | monotonic | smallest, fastest, guessable, awkward to generate in many places |
+| UUID v4 (`gen_random_uuid()`) | 16 bytes | random | globally unique, client-generatable; random inserts scatter across B-tree pages |
+| UUID v7 (`uuidv7()`, PG 18+) | 16 bytes | time-ordered (ms timestamp prefix + random) | unique like v4 and roughly sequential like bigint |
+
+Verified on PostgreSQL 18.4:
+
+```sql
+select substr(uuidv7()::text, 15, 1) as v7_version_digit,
+       substr(gen_random_uuid()::text, 15, 1) as v4_version_digit,
+       uuid_extract_timestamp(uuidv7()) between now() - interval '1 min' and now() + interval '1 min' as ts_is_current,
+       pg_column_size(1::bigint) as bigint_bytes, pg_column_size(gen_random_uuid()) as uuid_bytes;
+```
+
+| v7_version_digit | v4_version_digit | ts_is_current | bigint_bytes | uuid_bytes |
+|------------------|------------------|---------------|--------------|------------|
+| 7                | 4                | t             | 8            | 16         |
+
+Why v7 matters: with random v4 keys, every insert touches a random leaf page of the primary key index. That harms cache locality, bloats the index, and generates more WAL (full-page images after checkpoints). v7 keys cluster at the right edge like a sequence, so inserts behave like bigint. Before PostgreSQL 18 you generated v7 in the application (libraries exist for Node, Python, Go) or with an extension.
+
+Trade-offs to state in an interview:
+
+- v7 leaks creation time of the row (millisecond resolution). Fine for most cases; not for secrets.
+- Neither v4 nor v7 is a security mechanism. Authorization still must check ownership.
+- Hybrid pattern: internal `bigint` primary key for joins plus a `public_id uuid unique` used in URLs and APIs. Costs one extra index.
+- `uuid` columns in foreign keys double the size of every referencing index versus bigint.
+
+```sql
+create table orders_v7 (
+  id uuid primary key default uuidv7(),
+  customer_id bigint not null references customers(id)
+);
+```
+
+Full-stack tip: when the browser or mobile app creates objects offline and syncs later, client-generated UUIDs give you idempotent creates (the same id on retry means no duplicate, see note 11).
+
+## 12. Soft Deletes and Audit Columns
+
+### Soft delete
+
+Instead of `DELETE`, set `deleted_at`:
+
+```sql
+create table users (
+  id         bigint generated always as identity primary key,
+  email      text not null,
+  deleted_at timestamptz
+);
+create unique index users_email_active on users (lower(email)) where deleted_at is null;
+insert into users(email) values ('a@x.com');
+update users set deleted_at = now() where email = 'a@x.com';
+insert into users(email) values ('A@x.com');   -- succeeds: the old row is soft-deleted
+insert into users(email) values ('a@X.com');
+-- ERROR:  duplicate key value violates unique constraint "users_email_active"
+-- DETAIL:  Key (lower(email))=(a@x.com) already exists.
+```
+
+The **partial unique index** is the key trick: uniqueness applies only among live rows, so an email can be reused after deletion.
+
+Downsides to weigh:
+
+- Every query must remember `where deleted_at is null` (a view `active_users` or an ORM default scope helps).
+- Foreign keys still point at deleted rows; cascading semantics are manual.
+- Personal data is not erased (GDPR "right to erasure" needs a real purge or anonymization job).
+- Tables grow; indexes include dead rows unless partial.
+
+Alternatives: move rows to an `archive` table through a trigger or CTE (`with d as (delete ... returning *) insert into archive select * from d`), or use temporal tables with validity ranges.
+
+### Audit columns
+
+```sql
+create table docs (
+  id         bigint generated always as identity primary key,
+  title      text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  created_by bigint,
+  updated_by bigint
+);
+create function set_updated_at() returns trigger language plpgsql as $$
+begin
+  new.updated_at := now();
+  return new;
+end $$;
+create trigger docs_upd before update on docs for each row execute function set_updated_at();
+```
+
+Run result after an insert, a short sleep and an update: `updated_at > created_at` returned `t`. ORMs often set `updated_at` themselves; a trigger covers raw SQL and other services too. Note `now()` is the transaction start time, so a row inserted and updated in one transaction has equal values.
+
+For a full change history use an audit table populated by a trigger (`old_row jsonb`, `new_row jsonb`, `changed_by`, `changed_at`) or an extension; see note 12. Keep `created_by` meaningful by passing the user with `set_config('app.user_id', ..., true)` per transaction and reading `current_setting('app.user_id', true)` in the trigger.
+
+## 13. Naming Conventions
+
+Consistency beats cleverness. A widely used set for PostgreSQL:
+
+- `snake_case`, lowercase, no quoted identifiers. `"OrderTotal"` forces quoting forever.
+- Table names: plural nouns (`customers`) or singular, but pick one and stick to it. Avoid reserved words (`user`, `order`, `group`): this is why the sample uses `orders` and not `order`.
+- Primary key: `id`. Foreign key: `<singular_table>_id` (`customer_id`).
+- Booleans: `is_active`, `has_paid` (or plain adjectives). Timestamps: `created_at`, `deleted_at`; dates: `birth_date`.
+- Constraints and indexes: `orders_customer_id_fkey`, `orders_status_chk`, `orders_customer_id_idx`, `users_email_key` (PostgreSQL's defaults are close to this).
+- Junction tables: `product_tags` (both sides), or a domain name if it has meaning (`enrollments`).
+- Avoid prefixing columns with the table name (`customer_name` inside `customers`) except for FKs.
+- Schemas: group by domain (`billing`, `auth`) in larger systems, not `public` for everything.
+
+ORM mapping: Prisma `@@map` and `@map`, TypeORM `SnakeNamingStrategy` keep camelCase in code and snake_case in the database.
+
+## 14. Denormalization Trade-offs
+
+Denormalization stores redundant data to speed up reads. It trades write complexity and risk of inconsistency for read speed.
+
+Common, defensible examples:
+
+| Technique | Example | Keeping it correct |
+|-----------|---------|--------------------|
+| Stored total | `orders.total` = sum of `order_items` | trigger, or compute in the same transaction, plus a periodic reconciliation query |
+| Counter cache | `products.review_count` | trigger or atomic `update ... set review_count = review_count + 1` |
+| Copy of a name at time of event | `order_items.unit_price`, shipping address snapshot | not redundancy; it is history |
+| Materialized view | monthly revenue | `REFRESH MATERIALIZED VIEW` (note 12) |
+| Wide read model | search table built from several tables | rebuild or update from events |
+| Array/jsonb of children | `orders.item_ids int[]` | application code; lose FKs |
+
+Reconciliation query for `orders.total`:
+
+```sql
+select o.id, o.total, sum(oi.quantity * oi.unit_price) as computed
+from orders o join order_items oi on oi.order_id = o.id
+group by o.id, o.total
+having o.total <> sum(oi.quantity * oi.unit_price);
+```
+
+Run on the sample data it returns zero rows, because every stored total equals the sum of its lines. Any row it returns would reveal a bug. Run this kind of check as a scheduled job.
+
+Rules of thumb:
+
+1. Normalize first, measure, then denormalize **one** thing with a clear owner (trigger or single code path).
+2. Prefer indexes, materialized views and caching before copying columns.
+3. Hot counters (page views) cause row-lock contention; batch them or use a separate table.
+4. Document each denormalized column in the migration or a `COMMENT ON COLUMN`.
+
+## 15. Multi-Tenancy
+
+Serving many customers (tenants) from one application. Three models:
+
+| Model | Isolation | Cost | Notes |
+|-------|-----------|------|-------|
+| Database per tenant | strongest | highest (connections, migrations x N) | large enterprise tenants |
+| Schema per tenant | strong | migrations x N, catalog bloat past a few thousand | middle ground |
+| Shared tables with `tenant_id` | by discipline (or RLS) | lowest | default for SaaS with many small tenants |
+
+### Shared tables with tenant_id
+
+Every tenant-owned table gets `tenant_id not null`, and it leads most indexes: `create index on projects (tenant_id, name)`. Include `tenant_id` in foreign keys so a child cannot reference another tenant's parent:
+
+```sql
+create table tenants_a (tenant_id int, id int, primary key (tenant_id, id));
+create table tenants_b (
+  tenant_id int, id int primary key, a_id int,
+  foreign key (tenant_id, a_id) references tenants_a (tenant_id, id)
+);
+insert into tenants_a values (1, 1);
+insert into tenants_b values (2, 1, 1);
+-- ERROR:  insert or update on table "tenants_b" violates foreign key constraint "tenants_b_tenant_id_a_id_fkey"
+-- DETAIL:  Key (tenant_id, a_id)=(2, 1) is not present in table "tenants_a".
+```
+
+### Row-level security (RLS)
+
+RLS makes the database enforce the filter even if a developer forgets `where tenant_id = ...`.
+
+```sql
+alter table projects enable row level security;
+alter table projects force row level security;
+create policy tenant_isolation on projects
+  using      (tenant_id = current_setting('app.tenant_id')::int)
+  with check (tenant_id = current_setting('app.tenant_id')::int);
+-- application role (not the table owner, not a superuser; both bypass RLS unless FORCE is set for the owner)
+create role app_user nologin;
+grant select, insert on projects to app_user;
+
+set role app_user;
+set app.tenant_id = '1';
+insert into projects(tenant_id, name) values (1, 'alpha');   -- ok
+insert into projects(tenant_id, name) values (2, 'beta');
+-- ERROR:  new row violates row-level security policy for table "projects"
+set app.tenant_id = '2';
+insert into projects(tenant_id, name) values (2, 'beta');
+select * from projects;
+```
+
+| id | tenant_id | name |
+|----|-----------|------|
+| 3  | 2         | beta |
+
+Tenant 2 sees only its own row (the id is 3 because the failed insert consumed 2; sequences are not rolled back). Back as the owner/superuser, `select count(*)` returned 2: superusers bypass RLS.
+
+Full-stack tip: with a connection pool, set the tenant per transaction: `begin; select set_config('app.tenant_id', $1, true); ... commit;` (`true` means local to the transaction). Using plain `SET` on a pooled connection leaks the tenant to the next request, a serious security bug. In PgBouncer transaction mode, session-level settings are unreliable for the same reason.
+
+Also remember: `unique` constraints should include `tenant_id` (`unique (tenant_id, slug)`), and noisy-neighbor tenants may need per-tenant rate limits or partitioning by `tenant_id` (note on partitioning in the performance notes).
+
+## 16. EAV vs JSONB
+
+Products have different attributes (laptops have RAM; mice have DPI). Options:
+
+**Entity-Attribute-Value (EAV)**
+
+```sql
+create table product_attrs_eav (product_id bigint, key text, value text);
+```
+
+All values are text, no per-attribute types, constraints or defaults, and a query for "RAM at least 16" needs casting and self-joins per attribute:
+
+```sql
+select p.id from products p
+join product_attrs_eav a on a.product_id = p.id and a.key = 'ram_gb'
+where a.value::int >= 16;
+```
+
+**JSONB column**
+
+```sql
+create table product_attrs (product_id bigint primary key, attrs jsonb not null default '{}');
+insert into product_attrs values (1, '{"cpu":"M3","ram_gb":16}'), (2, '{"dpi":1600}');
+select product_id, attrs->>'ram_gb' as ram
+from product_attrs where (attrs->>'ram_gb')::int >= 16;
+```
+
+| product_id | ram |
+|------------|-----|
+| 1          | 16  |
+
+JSONB is indexable with GIN (note 13), stores typed values, one row per product, and returns the whole document in one read.
+
+Decision table:
+
+| Situation | Choose |
+|-----------|--------|
+| Fields known, queried, filtered, joined, constrained | normal columns |
+| A few optional columns on one entity | nullable columns |
+| Many sparse or user-defined attributes, mostly displayed rather than joined | `jsonb` column (plus `CHECK` on required keys, generated columns or expression indexes for hot keys) |
+| Attributes need FKs, per-attribute permissions or heavy analytics | proper tables, maybe a supertype/subtype design |
+| Truly arbitrary key-value with metadata | EAV is rarely the best answer in PostgreSQL |
+
+Start relational. Put the stable core in columns and the long tail in `jsonb`. Promote a JSON key to a real column once you filter by it often (`alter table ... add column ram_gb int generated always as ((attrs->>'ram_gb')::int) stored`, then index it).
+
+## 17. Evolving a Schema Safely
+
+Schema design is not finished at day one. Principles for production changes:
+
+- **Migrations as code** (Flyway, Prisma Migrate, Alembic, node-pg-migrate), reviewed and run in CI.
+- **Expand and contract**: add the new column (nullable), deploy code that writes both, backfill in batches, switch reads, then drop the old column in a later release.
+- Adding a nullable column or a column with a constant default is fast in modern PostgreSQL (metadata only, PG 11+). Adding `NOT NULL` with a check on a big table: add the check `NOT VALID`, validate, then `SET NOT NULL` (PG 12+ uses the validated check to skip the scan).
+- Create indexes with `CONCURRENTLY` (note 09). Set `lock_timeout` for DDL so a blocked `ALTER TABLE` does not queue behind a long transaction and stall all traffic: `set lock_timeout = '3s';`.
+- Changing a column type often rewrites the table. Prefer adding a new column and migrating.
+- Drop is irreversible; rename first, delete later.
+- Comments document intent: `comment on column orders.total is 'Denormalized sum of order_items; see reconcile job';`.
+
+## Quick Cheat Sheet
+
+| Topic | Rule |
+|-------|------|
+| Keys | `bigint generated always as identity` or `uuid default uuidv7()` (PG 18); add `UNIQUE` on natural identifiers |
+| Text | `text`; money `numeric(12,2)`; time `timestamptz` |
+| 1NF | atomic values, child table instead of comma lists |
+| 2NF | no column depends on part of a composite key |
+| 3NF | non-key columns depend only on the key |
+| BCNF | every determinant is a candidate key |
+| One-to-many | FK on the many side, index the FK |
+| Many-to-many | junction table with composite PK, extra columns allowed |
+| Hierarchy | `parent_id` + recursive CTE; `ltree` for read-heavy |
+| FK actions | default restrictive for money/history; `CASCADE` for ownership |
+| Polymorphism | one nullable FK per target + `num_nonnulls(...) = 1` check |
+| Soft delete | `deleted_at` + partial unique index `where deleted_at is null` |
+| Audit | `created_at`, `updated_at` (trigger), who-columns, history table |
+| UUID | v4 random, v7 time-ordered (better index locality); neither is auth |
+| Denormalize | only measured, one owner, reconciliation query |
+| Multi-tenant | `tenant_id` leads indexes and composite FKs; RLS with per-transaction `set_config(..., true)` |
+| Flexible attributes | `jsonb` over EAV; promote hot keys to columns |
+| Safe DDL | `NOT VALID` then `VALIDATE`, `CONCURRENTLY`, `lock_timeout`, expand/contract |
+
+## Practice Questions
+
+**Question 1.** A developer stores `tags` as a comma-separated string in `products.tags`. Name two concrete problems and the normalized design.
+
+<details>
+<summary>Answer</summary>
+
+Problems: `like '%sale%'` also matches `wholesale` and cannot use a normal index; you cannot enforce that tags exist, rename a tag in one place or count products per tag efficiently. This violates 1NF. Use `tags(id, name unique)` and `product_tags(product_id, tag_id, primary key (product_id, tag_id))`, with FKs and an index on `(tag_id, product_id)` for reverse lookups. A `text[]` or `jsonb` array is acceptable only if you do not need integrity or rename semantics.
+
+</details>
+
+**Question 2.** `order_items` stores `unit_price` although `products.price` exists. Is this a normalization violation?
+
+<details>
+<summary>Answer</summary>
+
+No. `unit_price` is the price at the time of purchase, a historical fact that depends on the order line, not on the current product. If it were taken from `products.price` through a join, changing a price would change old invoices. Copying values that must be frozen (price, address, tax rate) is correct design.
+
+</details>
+
+**Question 3.** Explain the difference between 3NF and BCNF with an example of a BCNF violation.
+
+<details>
+<summary>Answer</summary>
+
+3NF forbids transitive dependencies of non-key attributes; BCNF requires every determinant of a functional dependency to be a superkey. Example: `tutoring(student, subject, tutor)` where `tutor -> subject` (each tutor teaches one subject) and the key is `(student, subject)`. `tutor` determines `subject` but is not a key, so BCNF is violated (3NF is satisfied because `subject` is part of a candidate key). Fix by splitting into `tutor_subject(tutor, subject)` and `student_tutor(student, tutor)`.
+
+</details>
+
+**Question 4.** Why should you index foreign key columns manually in PostgreSQL? Which operations suffer if you do not?
+
+<details>
+<summary>Answer</summary>
+
+PostgreSQL indexes the referenced primary key/unique column but not the referencing column. Without `create index on orders(customer_id)`, queries like "orders of customer X" and joins from customers to orders scan the whole child table, and each `delete`/`update` of a parent row must scan the child table to check for referencing rows (worse with `ON DELETE CASCADE`).
+
+</details>
+
+**Question 5.** Users may re-register with an email after deleting their account, but active emails must be unique case-insensitively. How do you model it?
+
+<details>
+<summary>Answer</summary>
+
+Use a soft delete column and a partial unique index on the lowercase email: `create unique index users_email_active on users (lower(email)) where deleted_at is null;`. In the verified run, inserting `A@x.com` after soft-deleting `a@x.com` worked, while inserting `a@X.com` again while one was active failed with a duplicate key error on `users_email_active`. Alternatives: `citext` column with the same partial index.
+
+</details>
+
+**Question 6.** Compare UUID v4 and v7 as primary keys. When would you still choose `bigint`?
+
+<details>
+<summary>Answer</summary>
+
+v4 is fully random: inserts land on random B-tree pages, lowering cache hit rates, bloating indexes and increasing WAL volume. v7 starts with a millisecond timestamp, so new keys are roughly increasing and insertion locality resembles a sequence; PostgreSQL 18 provides `uuidv7()`. Both are 16 bytes and can be generated outside the database. Choose `bigint` when the database is the only id generator and you want the smallest and fastest keys and indexes, or when many foreign keys multiply the 8-byte difference. A common hybrid is a `bigint` internal key plus a unique `public_id uuid` for URLs.
+
+</details>
+
+**Question 7.** How do you model a `comments` table that belongs to either a product or an order while keeping referential integrity?
+
+<details>
+<summary>Answer</summary>
+
+Give `comments` one nullable FK column per target (`product_id`, `order_id`) and a check constraint `num_nonnulls(product_id, order_id) = 1`. In the run, inserting a row with both set failed with `violates check constraint "one_target"`. Add partial indexes on each FK. The generic `(commentable_type, commentable_id)` pair cannot have a foreign key and permits orphans.
+
+</details>
+
+**Question 8.** With a pooled connection and RLS using `current_setting('app.tenant_id')`, why is `SET app.tenant_id = ...` dangerous, and what is the fix?
+
+<details>
+<summary>Answer</summary>
+
+`SET` lasts for the session. When the pool hands the same connection to another request, the old tenant id may still be active (or a missing value may raise errors), leaking data across tenants. Use `select set_config('app.tenant_id', $1, true)` inside a transaction (`true` = transaction-local) or `SET LOCAL`, so the value is cleared at commit or rollback. Also ensure the application role is neither a superuser nor the table owner (or use `FORCE ROW LEVEL SECURITY`), because those bypass policies.
+
+</details>
+
+**Question 9.** When is `jsonb` a better fit than EAV, and when should a JSON key become a real column?
+
+<details>
+<summary>Answer</summary>
+
+`jsonb` keeps typed values, one row per entity, can be indexed with GIN or expression indexes and is read in one fetch; EAV stores everything as text and needs one join per attribute. Promote a key to a column when you filter, join, sort or constrain on it frequently, need a foreign key or `NOT NULL`, or want statistics for the planner (for example `ram_gb int generated always as ((attrs->>'ram_gb')::int) stored` with an index).
+
+</details>
+
+**Question 10.** Describe a safe way to add `NOT NULL` column `currency` to a 500-million-row `orders` table with zero downtime.
+
+<details>
+<summary>Answer</summary>
+
+Add the column as nullable (or with a constant default, which is metadata-only since PG 11). Deploy code that writes it. Backfill existing rows in small batches (`update ... where id between a and b`) to avoid long locks and bloat. Add `check (currency is not null) not valid`, then `validate constraint` (takes only a light lock). Then `alter table orders alter column currency set not null` (PG 12+ uses the validated check, skipping the full scan) and drop the redundant check. Use `lock_timeout` so DDL does not block behind long transactions.
+
+</details>
